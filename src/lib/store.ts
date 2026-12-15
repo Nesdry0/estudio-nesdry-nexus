@@ -1,0 +1,1230 @@
+import { promises as fs } from "fs";
+import path from "path";
+import crypto from "crypto";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_DATABASE } from "./default-data";
+import {
+  AppUser,
+  BackgroundVideo,
+  CommunityGiveaway,
+  CommunityPost,
+  CvItem,
+  GiveawayEntry,
+  PaymentMethod,
+  PlayerRosterItem,
+  PortfolioProject,
+  QuoteRequest,
+  RegistrationStatus,
+  SiteSettings,
+  StoreDatabase,
+  SupportTicket,
+  TikTokHighlight,
+  Tournament,
+  TournamentRegistration,
+} from "./types";
+
+const LOCAL_DB_PATH = path.join(process.cwd(), ".local-data.json");
+const LOCAL_UPLOADS_DIR = path.join(process.cwd(), "public", "uploads");
+const LOCAL_VIDEOS_DIR = path.join(process.cwd(), "public", "uploads", "videos");
+
+function getSupabaseAdmin(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+async function readLocalDb(): Promise<StoreDatabase> {
+  try {
+    const raw = await fs.readFile(LOCAL_DB_PATH, "utf-8");
+    const parsed = JSON.parse(raw) as Partial<StoreDatabase>;
+    return {
+      settings: { ...DEFAULT_DATABASE.settings, ...(parsed.settings ?? {}) },
+      tournaments:
+        parsed.tournaments ?? structuredClone(DEFAULT_DATABASE.tournaments),
+      registrations: parsed.registrations ?? [],
+      highlights:
+        parsed.highlights ?? structuredClone(DEFAULT_DATABASE.highlights),
+      background_videos: parsed.background_videos ?? [],
+      portfolio_items:
+        parsed.portfolio_items ??
+        structuredClone(DEFAULT_DATABASE.portfolio_items),
+      users: parsed.users ?? [],
+      community_posts:
+        parsed.community_posts ??
+        structuredClone(DEFAULT_DATABASE.community_posts),
+      community_giveaways:
+        parsed.community_giveaways ??
+        structuredClone(DEFAULT_DATABASE.community_giveaways),
+      champion_votes:
+        parsed.champion_votes ?? structuredClone(DEFAULT_DATABASE.champion_votes),
+      quotes: parsed.quotes ?? [],
+      tickets: parsed.tickets ?? [],
+      cv_items: parsed.cv_items ?? structuredClone(DEFAULT_DATABASE.cv_items),
+    };
+  } catch {
+    const fresh = structuredClone(DEFAULT_DATABASE);
+    try {
+      await fs.writeFile(LOCAL_DB_PATH, JSON.stringify(fresh, null, 2), "utf-8");
+    } catch {
+      // Ignora si el filesystem es de solo lectura
+    }
+    return fresh;
+  }
+}
+
+async function writeLocalDb(db: StoreDatabase): Promise<void> {
+  await fs.writeFile(LOCAL_DB_PATH, JSON.stringify(db, null, 2), "utf-8");
+}
+
+export async function getSettings(): Promise<SiteSettings> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("site_settings")
+      .select("*")
+      .eq("id", "main")
+      .maybeSingle();
+    if (!error && data) {
+      return { ...DEFAULT_DATABASE.settings, ...(data as SiteSettings) };
+    }
+    return structuredClone(DEFAULT_DATABASE.settings);
+  }
+  const db = await readLocalDb();
+  return db.settings;
+}
+
+/** Versión pública: oculta por completo los datos privados de transferencia / AstroPay */
+export async function getPublicSettings(): Promise<SiteSettings> {
+  const full = await getSettings();
+  return {
+    ...full,
+    chile_bank_info: "",
+    astropay_info: "",
+  };
+}
+
+export async function updateSettings(
+  patch: Partial<SiteSettings>
+): Promise<SiteSettings> {
+  const current = await getSettings();
+  const next: SiteSettings = { ...current, ...patch, id: "main" };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("site_settings")
+      .upsert(next, { onConflict: "id" })
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as SiteSettings;
+  }
+  const db = await readLocalDb();
+  db.settings = next;
+  await writeLocalDb(db);
+  return next;
+}
+
+export async function getTournaments(): Promise<Tournament[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const [{ data: tournaments }, { data: regs }] = await Promise.all([
+      sb.from("tournaments").select("*").order("created_at", { ascending: false }),
+      sb.from("tournament_registrations").select("tournament_id, status"),
+    ]);
+    const list = (tournaments as Tournament[] | null) ?? [];
+    const regList =
+      (regs as Array<{ tournament_id: string; status: string }> | null) ?? [];
+    return list.map((t) => ({
+      ...t,
+      format_badge: t.format_badge || `${t.mode} · Fearless`,
+      approved_count: regList.filter(
+        (r) => r.tournament_id === t.id && r.status === "approved"
+      ).length,
+      pending_count: regList.filter(
+        (r) =>
+          r.tournament_id === t.id &&
+          (r.status === "pre_registered" || r.status === "payment_submitted")
+      ).length,
+    }));
+  }
+  const db = await readLocalDb();
+  return db.tournaments.map((t) => ({
+    ...t,
+    format_badge: t.format_badge || `${t.mode} · Fearless`,
+    approved_count: db.registrations.filter(
+      (r) => r.tournament_id === t.id && r.status === "approved"
+    ).length,
+    pending_count: db.registrations.filter(
+      (r) =>
+        r.tournament_id === t.id &&
+        (r.status === "pre_registered" || r.status === "payment_submitted")
+    ).length,
+  }));
+}
+
+export async function createTournament(
+  input: Omit<Tournament, "id" | "created_at">
+): Promise<Tournament> {
+  const item: Tournament = {
+    ...input,
+    format_badge: input.format_badge || `${input.mode} · BO3 Fearless`,
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("tournaments")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as Tournament;
+  }
+  const db = await readLocalDb();
+  db.tournaments.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateTournament(
+  id: string,
+  patch: Partial<Tournament>
+): Promise<Tournament | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("tournaments")
+      .update(patch)
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as Tournament | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.tournaments.findIndex((t) => t.id === id);
+  if (idx === -1) return null;
+  db.tournaments[idx] = { ...db.tournaments[idx], ...patch };
+  await writeLocalDb(db);
+  return db.tournaments[idx];
+}
+
+export async function deleteTournament(id: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from("tournaments").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = await readLocalDb();
+  db.tournaments = db.tournaments.filter((t) => t.id !== id);
+  db.registrations = db.registrations.filter((r) => r.tournament_id !== id);
+  await writeLocalDb(db);
+}
+
+export async function getRegistrations(): Promise<TournamentRegistration[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const [{ data: regs }, { data: tourneys }] = await Promise.all([
+      sb
+        .from("tournament_registrations")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      sb.from("tournaments").select("id, title"),
+    ]);
+    const titleMap = new Map(
+      ((tourneys as Array<{ id: string; title: string }> | null) ?? []).map(
+        (t) => [t.id, t.title]
+      )
+    );
+    return ((regs as TournamentRegistration[] | null) ?? []).map((r) => ({
+      ...r,
+      tournament_title: titleMap.get(r.tournament_id) ?? "Torneo",
+    }));
+  }
+  const db = await readLocalDb();
+  const titleMap = new Map(db.tournaments.map((t) => [t.id, t.title]));
+  return db.registrations.map((r) => ({
+    ...r,
+    tournament_title: titleMap.get(r.tournament_id) ?? "Torneo",
+  }));
+}
+
+export async function getRegistrationByToken(
+  token: string
+): Promise<TournamentRegistration | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from("tournament_registrations")
+      .select("*")
+      .eq("payment_token", token)
+      .maybeSingle();
+    if (!data) return null;
+    const reg = data as TournamentRegistration;
+    const { data: t } = await sb
+      .from("tournaments")
+      .select("title")
+      .eq("id", reg.tournament_id)
+      .maybeSingle();
+    return {
+      ...reg,
+      tournament_title: (t as { title?: string } | null)?.title ?? "Torneo",
+    };
+  }
+  const db = await readLocalDb();
+  const reg = db.registrations.find((r) => r.payment_token === token);
+  if (!reg) return null;
+  const tourney = db.tournaments.find((t) => t.id === reg.tournament_id);
+  return {
+    ...reg,
+    tournament_title: tourney?.title ?? "Torneo",
+  };
+}
+
+export async function createRegistration(
+  input: Omit<
+    TournamentRegistration,
+    "id" | "status" | "created_at" | "payment_token" | "proof_url"
+  >
+): Promise<TournamentRegistration> {
+  const item: TournamentRegistration = {
+    ...input,
+    id: crypto.randomUUID(),
+    payment_token: crypto.randomBytes(12).toString("hex"),
+    proof_url: "",
+    status: "pre_registered",
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("tournament_registrations")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as TournamentRegistration;
+  }
+  const db = await readLocalDb();
+  db.registrations.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function submitRegistrationPayment(
+  token: string,
+  proofUrl: string,
+  paymentMethod: PaymentMethod
+): Promise<TournamentRegistration | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("tournament_registrations")
+      .update({
+        proof_url: proofUrl,
+        payment_method: paymentMethod,
+        status: "payment_submitted",
+      })
+      .eq("payment_token", token)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as TournamentRegistration | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.registrations.findIndex((r) => r.payment_token === token);
+  if (idx === -1) return null;
+  db.registrations[idx].proof_url = proofUrl;
+  db.registrations[idx].payment_method = paymentMethod;
+  db.registrations[idx].status = "payment_submitted";
+  await writeLocalDb(db);
+  return db.registrations[idx];
+}
+
+export async function updateRegistrationStatus(
+  id: string,
+  status: RegistrationStatus
+): Promise<TournamentRegistration | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("tournament_registrations")
+      .update({ status })
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as TournamentRegistration | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.registrations.findIndex((r) => r.id === id);
+  if (idx === -1) return null;
+  db.registrations[idx].status = status;
+  await writeLocalDb(db);
+  return db.registrations[idx];
+}
+
+export async function deleteRegistration(id: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: existing } = await sb
+      .from("tournament_registrations")
+      .select("proof_url")
+      .eq("id", id)
+      .maybeSingle();
+
+    const proofUrl = (existing as { proof_url?: string } | null)?.proof_url;
+    if (proofUrl && proofUrl.includes("/payment-proofs/")) {
+      const fileName = proofUrl.split("/payment-proofs/").pop()?.split("?")[0];
+      if (fileName) {
+        await sb.storage.from("payment-proofs").remove([fileName]);
+      }
+    }
+
+    const { error } = await sb
+      .from("tournament_registrations")
+      .delete()
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = await readLocalDb();
+  const existing = db.registrations.find((r) => r.id === id);
+  if (existing?.proof_url?.startsWith("/uploads/")) {
+    const localFile = path.join(
+      LOCAL_UPLOADS_DIR,
+      path.basename(existing.proof_url)
+    );
+    await fs.unlink(localFile).catch(() => {});
+  }
+  db.registrations = db.registrations.filter((r) => r.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function savePaymentProof(file: File): Promise<string> {
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+  ];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("Formato no permitido. Sube una imagen JPG, PNG, WebP o PDF.");
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error("El comprobante no puede superar los 5 MB.");
+  }
+
+  const ext = file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "webp";
+  const filename = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.storage
+      .from("payment-proofs")
+      .upload(filename, buffer, { contentType: file.type, upsert: false });
+    if (error) throw new Error(error.message);
+    const { data } = sb.storage.from("payment-proofs").getPublicUrl(filename);
+    return data.publicUrl;
+  }
+
+  await fs.mkdir(LOCAL_UPLOADS_DIR, { recursive: true });
+  await fs.writeFile(path.join(LOCAL_UPLOADS_DIR, filename), buffer);
+  return `/uploads/${filename}`;
+}
+
+export async function getBackgroundVideos(): Promise<BackgroundVideo[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from("background_videos")
+      .select("*")
+      .order("created_at", { ascending: false });
+    return (data as BackgroundVideo[] | null) ?? [];
+  }
+  const db = await readLocalDb();
+  return db.background_videos;
+}
+
+export async function saveBackgroundVideo(
+  file: File,
+  title: string
+): Promise<BackgroundVideo> {
+  const allowed = ["video/mp4", "video/webm"];
+  if (!allowed.includes(file.type)) {
+    throw new Error("Solo se permiten videos MP4 o WebM.");
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    throw new Error("El video no puede superar los 25 MB.");
+  }
+
+  const ext = file.type === "video/webm" ? "webm" : "mp4";
+  const filename = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  let videoUrl = "";
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.storage
+      .from("background-videos")
+      .upload(filename, buffer, { contentType: file.type, upsert: false });
+    if (error) throw new Error(error.message);
+    const { data } = sb.storage.from("background-videos").getPublicUrl(filename);
+    videoUrl = data.publicUrl;
+  } else {
+    await fs.mkdir(LOCAL_VIDEOS_DIR, { recursive: true });
+    await fs.writeFile(path.join(LOCAL_VIDEOS_DIR, filename), buffer);
+    videoUrl = `/uploads/videos/${filename}`;
+  }
+
+  const item: BackgroundVideo = {
+    id: crypto.randomUUID(),
+    title: title.trim() || "Jugada Nexus Vipers",
+    video_url: videoUrl,
+    created_at: new Date().toISOString(),
+  };
+
+  if (sb) {
+    const { data, error } = await sb
+      .from("background_videos")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as BackgroundVideo;
+  }
+
+  const db = await readLocalDb();
+  db.background_videos.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteBackgroundVideo(id: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: existing } = await sb
+      .from("background_videos")
+      .select("video_url")
+      .eq("id", id)
+      .maybeSingle();
+    const url = (existing as { video_url?: string } | null)?.video_url;
+    if (url && url.includes("/background-videos/")) {
+      const fileName = url.split("/background-videos/").pop()?.split("?")[0];
+      if (fileName) {
+        await sb.storage.from("background-videos").remove([fileName]);
+      }
+    }
+    const { error } = await sb.from("background_videos").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = await readLocalDb();
+  const existing = db.background_videos.find((v) => v.id === id);
+  if (existing?.video_url?.startsWith("/uploads/videos/")) {
+    const localFile = path.join(
+      LOCAL_VIDEOS_DIR,
+      path.basename(existing.video_url)
+    );
+    await fs.unlink(localFile).catch(() => {});
+  }
+  db.background_videos = db.background_videos.filter((v) => v.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function getPortfolioItems(): Promise<PortfolioProject[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("portfolio_items")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (!error && data && data.length > 0) {
+      return data as PortfolioProject[];
+    }
+    return structuredClone(DEFAULT_DATABASE.portfolio_items);
+  }
+  const db = await readLocalDb();
+  return db.portfolio_items;
+}
+
+export async function createPortfolioItem(
+  input: Omit<PortfolioProject, "id" | "created_at">
+): Promise<PortfolioProject> {
+  const item: PortfolioProject = {
+    ...input,
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("portfolio_items")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PortfolioProject;
+  }
+  const db = await readLocalDb();
+  db.portfolio_items.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deletePortfolioItem(id: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from("portfolio_items").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = await readLocalDb();
+  db.portfolio_items = db.portfolio_items.filter((p) => p.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function getUserByEmail(email: string): Promise<AppUser | null> {
+  const normalized = email.trim().toLowerCase();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from("app_users")
+      .select("*")
+      .eq("email", normalized)
+      .maybeSingle();
+    return (data as AppUser | null) ?? null;
+  }
+  const db = await readLocalDb();
+  return db.users.find((u) => u.email.toLowerCase() === normalized) ?? null;
+}
+
+export async function getUserById(id: string): Promise<AppUser | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from("app_users")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    return (data as AppUser | null) ?? null;
+  }
+  const db = await readLocalDb();
+  return db.users.find((u) => u.id === id) ?? null;
+}
+
+export async function createUser(
+  input: Omit<AppUser, "id" | "created_at">
+): Promise<AppUser> {
+  const existing = await getUserByEmail(input.email);
+  if (existing) {
+    throw new Error("Ya existe una cuenta registrada con ese correo.");
+  }
+  const item: AppUser = {
+    ...input,
+    email: input.email.trim().toLowerCase(),
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("app_users")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as AppUser;
+  }
+  const db = await readLocalDb();
+  db.users.push(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateUserProfile(
+  id: string,
+  patch: Partial<Pick<AppUser, "name" | "riot_id" | "discord" | "favorite_champion">>
+): Promise<AppUser | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("app_users")
+      .update(patch)
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as AppUser | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.users.findIndex((u) => u.id === id);
+  if (idx === -1) return null;
+  db.users[idx] = { ...db.users[idx], ...patch };
+  await writeLocalDb(db);
+  return db.users[idx];
+}
+
+export async function getRegisteredPlayers(
+  includeEmail: boolean
+): Promise<PlayerRosterItem[]> {
+  const sb = getSupabaseAdmin();
+  let list: AppUser[] = [];
+  if (sb) {
+    const { data } = await sb
+      .from("app_users")
+      .select("id, name, email, riot_id, discord, favorite_champion, created_at")
+      .order("created_at", { ascending: false });
+    list = (data as AppUser[] | null) ?? [];
+  } else {
+    const db = await readLocalDb();
+    list = [...db.users].sort((a, b) =>
+      b.created_at.localeCompare(a.created_at)
+    );
+  }
+
+  return list.map((u) => ({
+    id: u.id,
+    name: u.name,
+    ...(includeEmail ? { email: u.email } : {}),
+    riot_id: u.riot_id || "",
+    discord: u.discord || "",
+    favorite_champion: u.favorite_champion || "",
+    created_at: u.created_at,
+  }));
+}
+
+export async function getUserActivityByEmail(email: string): Promise<{
+  quotes: QuoteRequest[];
+  registrations: TournamentRegistration[];
+  tickets: SupportTicket[];
+}> {
+  const normalized = email.trim().toLowerCase();
+  const [quotes, registrations, tickets] = await Promise.all([
+    getQuotes(),
+    getRegistrations(),
+    getTickets(),
+  ]);
+  return {
+    quotes: quotes.filter((q) => q.client_email.toLowerCase() === normalized),
+    registrations: registrations.filter(
+      (r) => r.captain_email.toLowerCase() === normalized
+    ),
+    tickets: tickets.filter((t) => t.email.toLowerCase() === normalized),
+  };
+}
+
+export async function getChampionVotes(): Promise<Record<string, number>> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb.from("champion_votes").select("champion_name, votes");
+    const map: Record<string, number> = { ...DEFAULT_DATABASE.champion_votes };
+    ((data as Array<{ champion_name: string; votes: number }> | null) ?? []).forEach(
+      (row) => {
+        map[row.champion_name] = row.votes;
+      }
+    );
+    return map;
+  }
+  const db = await readLocalDb();
+  return db.champion_votes;
+}
+
+export async function voteChampion(
+  championName: string
+): Promise<Record<string, number>> {
+  const clean = championName.trim().slice(0, 40);
+  if (!clean) return getChampionVotes();
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: existing } = await sb
+      .from("champion_votes")
+      .select("votes")
+      .eq("champion_name", clean)
+      .maybeSingle();
+    const nextVotes = ((existing as { votes?: number } | null)?.votes ?? 0) + 1;
+    await sb
+      .from("champion_votes")
+      .upsert(
+        { champion_name: clean, votes: nextVotes },
+        { onConflict: "champion_name" }
+      );
+    return getChampionVotes();
+  }
+
+  const db = await readLocalDb();
+  db.champion_votes[clean] = (db.champion_votes[clean] ?? 0) + 1;
+  await writeLocalDb(db);
+  return db.champion_votes;
+}
+
+export async function getHighlights(): Promise<TikTokHighlight[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from("tiktok_highlights")
+      .select("*")
+      .order("created_at", { ascending: false });
+    return (data as TikTokHighlight[] | null) ?? [];
+  }
+  const db = await readLocalDb();
+  return db.highlights;
+}
+
+export async function createHighlight(
+  input: Omit<TikTokHighlight, "id" | "created_at">
+): Promise<TikTokHighlight> {
+  const item: TikTokHighlight = {
+    ...input,
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("tiktok_highlights")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as TikTokHighlight;
+  }
+  const db = await readLocalDb();
+  db.highlights.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteHighlight(id: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from("tiktok_highlights").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = await readLocalDb();
+  db.highlights = db.highlights.filter((h) => h.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function getQuotes(): Promise<QuoteRequest[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from("quotes")
+      .select("*")
+      .order("created_at", { ascending: false });
+    return (data as QuoteRequest[] | null) ?? [];
+  }
+  const db = await readLocalDb();
+  return db.quotes;
+}
+
+export async function createQuote(
+  input: Omit<QuoteRequest, "id" | "status" | "created_at">
+): Promise<QuoteRequest> {
+  const item: QuoteRequest = {
+    ...input,
+    id: crypto.randomUUID(),
+    status: "new",
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("quotes")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as QuoteRequest;
+  }
+  const db = await readLocalDb();
+  db.quotes.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateQuoteStatus(
+  id: string,
+  status: QuoteRequest["status"]
+): Promise<QuoteRequest | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("quotes")
+      .update({ status })
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as QuoteRequest | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.quotes.findIndex((q) => q.id === id);
+  if (idx === -1) return null;
+  db.quotes[idx].status = status;
+  await writeLocalDb(db);
+  return db.quotes[idx];
+}
+
+export async function getTickets(): Promise<SupportTicket[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb
+      .from("support_tickets")
+      .select("*")
+      .order("created_at", { ascending: false });
+    return (data as SupportTicket[] | null) ?? [];
+  }
+  const db = await readLocalDb();
+  return db.tickets;
+}
+
+export async function createTicket(
+  input: Omit<SupportTicket, "id" | "status" | "created_at">
+): Promise<SupportTicket> {
+  const item: SupportTicket = {
+    ...input,
+    id: crypto.randomUUID(),
+    status: "open",
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("support_tickets")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as SupportTicket;
+  }
+  const db = await readLocalDb();
+  db.tickets.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateTicketStatus(
+  id: string,
+  status: SupportTicket["status"]
+): Promise<SupportTicket | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("support_tickets")
+      .update({ status })
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as SupportTicket | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.tickets.findIndex((t) => t.id === id);
+  if (idx === -1) return null;
+  db.tickets[idx].status = status;
+  await writeLocalDb(db);
+  return db.tickets[idx];
+}
+
+export async function getCvItems(): Promise<CvItem[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("cv_items")
+      .select("*")
+      .order("sort_order", { ascending: true });
+    if (!error && data && data.length > 0) {
+      return data as CvItem[];
+    }
+    return structuredClone(DEFAULT_DATABASE.cv_items);
+  }
+  const db = await readLocalDb();
+  return [...db.cv_items].sort((a, b) => a.sort_order - b.sort_order);
+}
+
+export async function createCvItem(input: Omit<CvItem, "id">): Promise<CvItem> {
+  const item: CvItem = { ...input, id: crypto.randomUUID() };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("cv_items")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as CvItem;
+  }
+  const db = await readLocalDb();
+  db.cv_items.push(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function updateCvItem(
+  id: string,
+  patch: Partial<CvItem>
+): Promise<CvItem | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("cv_items")
+      .update(patch)
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as CvItem | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.cv_items.findIndex((c) => c.id === id);
+  if (idx === -1) return null;
+  db.cv_items[idx] = { ...db.cv_items[idx], ...patch };
+  await writeLocalDb(db);
+  return db.cv_items[idx];
+}
+
+export async function deleteCvItem(id: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from("cv_items").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = await readLocalDb();
+  db.cv_items = db.cv_items.filter((c) => c.id !== id);
+  await writeLocalDb(db);
+}
+
+function sortPosts(posts: CommunityPost[]): CommunityPost[] {
+  return [...posts].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return b.created_at.localeCompare(a.created_at);
+  });
+}
+
+export async function getCommunityPosts(): Promise<CommunityPost[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("community_posts")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (!error && data) {
+      return sortPosts(data as CommunityPost[]);
+    }
+    return sortPosts(DEFAULT_DATABASE.community_posts);
+  }
+  const db = await readLocalDb();
+  return sortPosts(db.community_posts);
+}
+
+export async function createCommunityPost(
+  input: Omit<CommunityPost, "id" | "created_at">
+): Promise<CommunityPost> {
+  const item: CommunityPost = {
+    ...input,
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("community_posts")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as CommunityPost;
+  }
+  const db = await readLocalDb();
+  db.community_posts.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteCommunityPost(id: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from("community_posts").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = await readLocalDb();
+  db.community_posts = db.community_posts.filter((p) => p.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function getCommunityGiveaways(): Promise<CommunityGiveaway[]> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("community_giveaways")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (!error && data) {
+      return (data as CommunityGiveaway[]).map((g) => ({
+        ...g,
+        entries: Array.isArray(g.entries) ? g.entries : [],
+      }));
+    }
+    return structuredClone(DEFAULT_DATABASE.community_giveaways);
+  }
+  const db = await readLocalDb();
+  return [...db.community_giveaways].sort((a, b) =>
+    b.created_at.localeCompare(a.created_at)
+  );
+}
+
+export async function createCommunityGiveaway(
+  input: Omit<CommunityGiveaway, "id" | "entries" | "winner" | "status" | "created_at">
+): Promise<CommunityGiveaway> {
+  const item: CommunityGiveaway = {
+    ...input,
+    id: crypto.randomUUID(),
+    status: "open",
+    entries: [],
+    winner: null,
+    created_at: new Date().toISOString(),
+  };
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("community_giveaways")
+      .insert(item)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as CommunityGiveaway;
+  }
+  const db = await readLocalDb();
+  db.community_giveaways.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function joinCommunityGiveaway(
+  giveawayId: string,
+  entry: GiveawayEntry
+): Promise<{ giveaway: CommunityGiveaway | null; alreadyJoined: boolean }> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: current } = await sb
+      .from("community_giveaways")
+      .select("*")
+      .eq("id", giveawayId)
+      .maybeSingle();
+    const giveaway = current as CommunityGiveaway | null;
+    if (!giveaway || giveaway.status !== "open") {
+      return { giveaway: null, alreadyJoined: false };
+    }
+    const entries = Array.isArray(giveaway.entries) ? giveaway.entries : [];
+    if (entries.some((e) => e.user_id === entry.user_id)) {
+      return { giveaway, alreadyJoined: true };
+    }
+    const nextEntries = [...entries, entry];
+    const { data: updated, error } = await sb
+      .from("community_giveaways")
+      .update({ entries: nextEntries })
+      .eq("id", giveawayId)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return { giveaway: updated as CommunityGiveaway, alreadyJoined: false };
+  }
+
+  const db = await readLocalDb();
+  const idx = db.community_giveaways.findIndex((g) => g.id === giveawayId);
+  if (idx === -1 || db.community_giveaways[idx].status !== "open") {
+    return { giveaway: null, alreadyJoined: false };
+  }
+  const target = db.community_giveaways[idx];
+  if (target.entries.some((e) => e.user_id === entry.user_id)) {
+    return { giveaway: target, alreadyJoined: true };
+  }
+  target.entries.push(entry);
+  await writeLocalDb(db);
+  return { giveaway: target, alreadyJoined: false };
+}
+
+export async function drawCommunityGiveawayWinner(
+  giveawayId: string
+): Promise<CommunityGiveaway | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: current } = await sb
+      .from("community_giveaways")
+      .select("*")
+      .eq("id", giveawayId)
+      .maybeSingle();
+    const giveaway = current as CommunityGiveaway | null;
+    if (!giveaway || !Array.isArray(giveaway.entries) || giveaway.entries.length === 0) {
+      return null;
+    }
+    const winner = giveaway.entries[crypto.randomInt(0, giveaway.entries.length)];
+    const { data: updated, error } = await sb
+      .from("community_giveaways")
+      .update({ winner, status: "closed" })
+      .eq("id", giveawayId)
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return updated as CommunityGiveaway;
+  }
+
+  const db = await readLocalDb();
+  const idx = db.community_giveaways.findIndex((g) => g.id === giveawayId);
+  if (idx === -1 || db.community_giveaways[idx].entries.length === 0) {
+    return null;
+  }
+  const target = db.community_giveaways[idx];
+  target.winner = target.entries[crypto.randomInt(0, target.entries.length)];
+  target.status = "closed";
+  await writeLocalDb(db);
+  return target;
+}
+
+export async function updateCommunityGiveawayStatus(
+  giveawayId: string,
+  status: CommunityGiveaway["status"]
+): Promise<CommunityGiveaway | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("community_giveaways")
+      .update({ status })
+      .eq("id", giveawayId)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as CommunityGiveaway | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.community_giveaways.findIndex((g) => g.id === giveawayId);
+  if (idx === -1) return null;
+  db.community_giveaways[idx].status = status;
+  await writeLocalDb(db);
+  return db.community_giveaways[idx];
+}
+
+export async function deleteCommunityGiveaway(id: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from("community_giveaways").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = await readLocalDb();
+  db.community_giveaways = db.community_giveaways.filter((g) => g.id !== id);
+  await writeLocalDb(db);
+}
