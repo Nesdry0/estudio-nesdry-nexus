@@ -231,7 +231,7 @@ export const DEFAULT_DATABASE: StoreDatabase = {
     },
     {
       id: "clip-2",
-      title: "Outplay 1v2 con 10% de vida en Mid",
+      title: "Outplay 1v1 al límite en Mid",
       player_handle: "@vipersnxs",
       tiktok_url: "https://www.tiktok.com/@vipersnxs",
       tournament_label: "Jugada de la Comunidad",

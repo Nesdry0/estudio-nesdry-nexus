@@ -431,6 +431,21 @@ export default function CuentaPage() {
                   {user.email}
                   {user.riot_id ? ` · Riot ID: ${user.riot_id}` : ""}
                 </p>
+                <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <Gift className="h-3.5 w-3.5" />
+                  <span>
+                    Boletos en Ruleta Nexus:{" "}
+                    {1 +
+                      registrations.filter((r) => r.status === "approved").length *
+                        2 +
+                      registrations.filter(
+                        (r) =>
+                          r.status === "pre_registered" ||
+                          r.status === "payment_submitted"
+                      ).length}{" "}
+                    (1 base por cuenta + bonus por torneos)
+                  </span>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Link

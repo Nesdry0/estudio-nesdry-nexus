@@ -15,6 +15,7 @@ import {
   PortfolioProject,
   QuoteRequest,
   RegistrationStatus,
+  RouletteCandidate,
   SiteSettings,
   StoreDatabase,
   SupportTicket,
@@ -1227,4 +1228,112 @@ export async function deleteCommunityGiveaway(id: string): Promise<void> {
   const db = await readLocalDb();
   db.community_giveaways = db.community_giveaways.filter((g) => g.id !== id);
   await writeLocalDb(db);
+}
+
+export async function assignGiveawayWinner(
+  giveawayId: string,
+  winner: GiveawayEntry
+): Promise<CommunityGiveaway | null> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("community_giveaways")
+      .update({ winner, status: "closed" })
+      .eq("id", giveawayId)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as CommunityGiveaway | null) ?? null;
+  }
+  const db = await readLocalDb();
+  const idx = db.community_giveaways.findIndex((g) => g.id === giveawayId);
+  if (idx === -1) return null;
+  db.community_giveaways[idx].winner = winner;
+  db.community_giveaways[idx].status = "closed";
+  await writeLocalDb(db);
+  return db.community_giveaways[idx];
+}
+
+export async function getRouletteCandidates(): Promise<RouletteCandidate[]> {
+  const [players, registrations] = await Promise.all([
+    getRegisteredPlayers(true),
+    getRegistrations(),
+  ]);
+
+  const byKey = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      riot_id: string;
+      discord: string;
+      total: number;
+      approved: number;
+      hasAccount: boolean;
+    }
+  >();
+
+  for (const p of players) {
+    const key = (p.email || p.id).trim().toLowerCase();
+    byKey.set(key, {
+      id: p.id,
+      name: p.name,
+      riot_id: p.riot_id || "",
+      discord: p.discord || "",
+      total: 0,
+      approved: 0,
+      hasAccount: true,
+    });
+  }
+
+  for (const reg of registrations) {
+    if (reg.status === "rejected") continue;
+    const emailKey = (reg.captain_email || "").trim().toLowerCase();
+    const firstRiot = reg.players[0]?.riot_id || reg.team_name || "";
+    const fallbackKey = `reg:${firstRiot.toLowerCase()}`;
+    const existing =
+      (emailKey ? byKey.get(emailKey) : undefined) || byKey.get(fallbackKey);
+
+    if (existing) {
+      existing.total += 1;
+      if (reg.status === "approved") existing.approved += 1;
+      if (!existing.riot_id && firstRiot) existing.riot_id = firstRiot;
+      if (!existing.discord && reg.captain_discord) {
+        existing.discord = reg.captain_discord;
+      }
+    } else if (emailKey || firstRiot) {
+      byKey.set(emailKey || fallbackKey, {
+        id: reg.id,
+        name: reg.team_name || firstRiot || "Participante",
+        riot_id: firstRiot,
+        discord: reg.captain_discord || "",
+        total: 1,
+        approved: reg.status === "approved" ? 1 : 0,
+        hasAccount: false,
+      });
+    }
+  }
+
+  const list: RouletteCandidate[] = [];
+  for (const item of byKey.values()) {
+    const pendingCount = Math.max(0, item.total - item.approved);
+    const weight = 1 + item.approved * 2 + pendingCount;
+    list.push({
+      id: item.id,
+      name: item.name,
+      riot_id: item.riot_id,
+      discord: item.discord,
+      tournaments_count: item.total,
+      approved_tournaments: item.approved,
+      tickets_weight: weight,
+      tier: item.total > 0 ? "activo" : "nuevo",
+    });
+  }
+
+  return list.sort((a, b) => {
+    if (b.tickets_weight !== a.tickets_weight) {
+      return b.tickets_weight - a.tickets_weight;
+    }
+    return a.name.localeCompare(b.name, "es");
+  });
 }

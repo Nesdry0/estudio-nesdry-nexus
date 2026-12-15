@@ -168,6 +168,17 @@ export interface CommunityGiveaway {
   created_at: string;
 }
 
+export interface RouletteCandidate {
+  id: string;
+  name: string;
+  riot_id: string;
+  discord: string;
+  tournaments_count: number;
+  approved_tournaments: number;
+  tickets_weight: number;
+  tier: "activo" | "nuevo";
+}
+
 export interface QuoteRequest {
   id: string;
   client_name: string;

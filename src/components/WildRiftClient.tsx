@@ -1342,11 +1342,11 @@ export default function WildRiftClient({
                     glowColor="rgba(16, 185, 129, 0.25)"
                     className={`overflow-hidden rounded-3xl ${surfaceClass}`}
                   >
-                    <div className="aspect-square overflow-hidden bg-black">
+                    <div className="aspect-[3/4] overflow-hidden bg-black">
                       <img
                         src={member.image}
                         alt={member.name}
-                        className="animate-float-slow h-full w-full object-cover"
+                        className="animate-float-slow h-full w-full object-cover object-top"
                       />
                     </div>
                     <div className="p-5">

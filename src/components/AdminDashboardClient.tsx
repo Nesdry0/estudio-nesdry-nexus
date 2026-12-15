@@ -44,6 +44,7 @@ import {
   TournamentRegistration,
 } from "@/lib/types";
 import AnimatedBackdrop from "./AnimatedBackdrop";
+import GiveawayRoulette from "./GiveawayRoulette";
 
 type AdminTab =
   | "tournaments"
@@ -1158,9 +1159,23 @@ export default function AdminDashboardClient({
           </div>
         )}
 
-        {/* TAB 2: Publicaciones & Sorteos para Jugadores */}
+        {/* TAB 2: Publicaciones, Ruleta & Sorteos para Jugadores */}
         {tab === "community" && (
           <div className="space-y-6">
+            <GiveawayRoulette
+              giveaways={giveaways}
+              cardClass={cardClass}
+              inputClass={inputClass}
+              onGiveawayUpdated={(updated) => {
+                setGiveaways((prev) =>
+                  prev.map((g) => (g.id === updated.id ? updated : g))
+                );
+                flash(
+                  `Ganador guardado en ${updated.title}: ${updated.winner?.user_name || ""}`
+                );
+              }}
+            />
+
             <div className="grid gap-6 lg:grid-cols-12">
               <form
                 onSubmit={handleCreatePost}
@@ -1971,6 +1986,12 @@ export default function AdminDashboardClient({
                   </p>
                   <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-xs space-y-1">
                     <p>
+                      <strong>Enlace de ingreso Staff:</strong>{" "}
+                      <code>/admin/login</code> (eligen su perfil{" "}
+                      <strong>Paolo</strong> o <strong>Stiward</strong> e
+                      ingresan su clave).
+                    </p>
+                    <p>
                       <strong>Paolo:</strong> clave local <code>paolo-vipers-2026</code>{" "}
                       (var <code>PAOLO_ADMIN_PASSWORD</code>)
                     </p>
@@ -1980,6 +2001,18 @@ export default function AdminDashboardClient({
                       <code>STIWARD_ADMIN_PASSWORD</code>)
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url = `${window.location.origin}/admin/login`;
+                      await navigator.clipboard.writeText(url);
+                      flash(`Enlace copiado: ${url}`);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 transition"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copiar link de acceso (/admin/login)
+                  </button>
                 </div>
               </div>
             )}
