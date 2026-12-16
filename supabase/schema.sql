@@ -10,7 +10,7 @@ create table if not exists public.site_settings (
   id text primary key default 'main',
   site_title text not null default 'Nesdry Osorio',
   tagline text not null default 'Analista Programadora (en Práctica Profesional) · Próximamente Ingeniera en Informática · Técnica en Contabilidad',
-  coaching_enabled boolean not null default true,
+  coaching_enabled boolean not null default false,
   instagram_url text not null default 'https://www.instagram.com/_ndsloo_/',
   personal_tiktok_url text not null default '',
   community_name text not null default 'The OG Nexus Vipers',

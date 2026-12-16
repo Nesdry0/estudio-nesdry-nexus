@@ -144,7 +144,7 @@ export const DEFAULT_DATABASE: StoreDatabase = {
     site_title: "Nesdry Osorio",
     tagline:
       "Analista Programadora (en Práctica Profesional) · Próximamente Ingeniera en Informática · Técnica en Contabilidad",
-    coaching_enabled: true,
+    coaching_enabled: false,
     instagram_url: "https://www.instagram.com/_ndsloo_/",
     personal_tiktok_url: "",
     community_name: "The OG Nexus Vipers",
