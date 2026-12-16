@@ -759,8 +759,17 @@ export default function WildRiftClient({
               </div>
 
               {filteredTournaments.length === 0 ? (
-                <div className={`mt-6 rounded-2xl p-8 text-center text-sm ${surfaceClass}`}>
-                  No hay torneos abiertos en modalidad {modeFilter} por ahora.
+                <div className={`mt-6 rounded-2xl p-8 text-center text-sm space-y-3 ${surfaceClass}`}>
+                  <Trophy className="mx-auto h-8 w-8 text-emerald-500 opacity-85" />
+                  <p className="font-bold text-base">
+                    {tournaments.length === 0
+                      ? "Próximamente anunciaremos la nueva fecha oficial de torneos"
+                      : `No hay torneos abiertos en modalidad ${modeFilter} por ahora.`}
+                  </p>
+                  <p className="max-w-lg mx-auto text-xs opacity-75">
+                    Crea tu cuenta gamer con tu Riot ID para participar en sorteos
+                    y recibir el aviso apenas abramos inscripciones 1v1 a 5v5.
+                  </p>
                 </div>
               ) : (
                 <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -903,6 +912,45 @@ export default function WildRiftClient({
                       >
                         Registrar otro equipo
                       </button>
+                    </div>
+                  </div>
+                ) : tournaments.filter((t) => t.status === "open").length === 0 ? (
+                  <div className={`mt-8 rounded-2xl p-8 text-center space-y-4 ${subSurfaceClass}`}>
+                    <p className="text-base font-extrabold">
+                      Inscripciones en espera de próxima convocatoria
+                    </p>
+                    <p className="max-w-lg mx-auto text-xs opacity-80 leading-relaxed">
+                      En cuanto Nesdry, Paolo o Stiward publiquen un nuevo torneo
+                      activo desde el panel oficial, este formulario de Paso 1 se
+                      habilitará automáticamente. Mientras tanto, regístrate en
+                      la comunidad para entrar a la Ruleta de Sorteos.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                      <Link
+                        href="/cuenta"
+                        className="inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 transition"
+                      >
+                        Crear Cuenta Gamer & Sorteos
+                      </Link>
+                      {settings.community_whatsapp_url && (
+                        <a
+                          href={settings.community_whatsapp_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 transition"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          WhatsApp Comunidad
+                        </a>
+                      )}
+                      <a
+                        href={settings.discord_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 transition"
+                      >
+                        Discord Oficial ↗
+                      </a>
                     </div>
                   </div>
                 ) : (

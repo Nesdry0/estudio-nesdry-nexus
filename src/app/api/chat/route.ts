@@ -311,12 +311,16 @@ export async function POST(req: Request) {
       getTournaments(),
     ]);
 
-    const tournamentsSummary = tournaments
-      .map(
-        (t) =>
-          `- [${t.mode}] ${t.title}: $${t.fee_clp.toLocaleString("es-CL")} CLP / $${t.fee_usd} USD (${t.event_date})`
-      )
-      .join("\n");
+    const openTournaments = tournaments.filter((t) => t.status === "open");
+    const tournamentsSummary =
+      openTournaments.length > 0
+        ? openTournaments
+            .map(
+              (t) =>
+                `- [${t.mode}] ${t.title}: $${t.fee_clp.toLocaleString("es-CL")} CLP / $${t.fee_usd} USD (${t.event_date})`
+            )
+            .join("\n")
+        : "- Por ahora no hay torneos activos abiertos; la próxima convocatoria oficial (1v1 a 5v5) se anunciará en /cuenta, Discord y WhatsApp.";
 
     const qLower = lastMessage.toLowerCase().trim();
     if (!matchesScope(qLower)) {
