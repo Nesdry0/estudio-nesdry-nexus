@@ -2,25 +2,27 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import {
-  Bot,
-  CheckCircle2,
-  LifeBuoy,
-  Send,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { Bot, CheckCircle2, LifeBuoy, Send, Sparkles, X } from "lucide-react";
+import { detectSiteHost } from "@/lib/domains";
 
 interface ChatMessage {
   role: "user" | "assistant";
   text: string;
 }
 
-export default function AIAssistant() {
+export default function AIAssistant({
+  initialHost = "",
+}: {
+  initialHost?: string;
+}) {
   const pathname = usePathname();
-  const isAdmin = pathname.startsWith("/admin");
-  const isNexus = pathname.startsWith("/wild-rift") || pathname.startsWith("/cuenta");
-  const isCoaching = pathname.startsWith("/coaching");
+  const hostInfo = detectSiteHost(initialHost);
+  const isAdmin = pathname.startsWith("/admin") || hostInfo.isAdminHost;
+  const isNexus =
+    pathname.startsWith("/wild-rift") ||
+    pathname.startsWith("/cuenta") ||
+    hostInfo.isWildRiftHost;
+  const isCoaching = !isNexus && pathname.startsWith("/coaching");
   const pageContext = isNexus
     ? "wild-rift"
     : isCoaching

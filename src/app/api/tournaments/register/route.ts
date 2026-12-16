@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { detectSiteHost } from "@/lib/domains";
 import { sendConfirmationEmail, sendDiscordWebhook } from "@/lib/notifications";
 import {
   createRegistration,
@@ -79,11 +80,16 @@ export async function POST(req: Request) {
       );
     }
 
+    const reqHost =
+      req.headers.get("x-forwarded-host") || req.headers.get("host") || "";
+    const hostInfo = detectSiteHost(reqHost);
     const origin =
       req.headers.get("origin") ||
-      process.env.NEXT_PUBLIC_SITE_URL ||
+      (reqHost ? `https://${reqHost}` : process.env.NEXT_PUBLIC_SITE_URL) ||
       "http://localhost:3000";
-    const paymentPath = `/wild-rift/pago/${registration.payment_token}`;
+    const paymentPath = hostInfo.isWildRiftHost
+      ? `/pago/${registration.payment_token}`
+      : `/wild-rift/pago/${registration.payment_token}`;
     const paymentLink = `${origin}${paymentPath}`;
     const privatePaymentInfo =
       payment_method === "chile_transfer"

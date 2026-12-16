@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { detectSiteHost } from "@/lib/domains";
 import {
   ArrowRight,
   Award,
@@ -146,7 +148,11 @@ export default function WildRiftClient({
       : "arena";
 
   function goToSpace(space: WildRiftSpace, scrollToId?: string) {
-    router.replace(`/wild-rift?espacio=${space}`, { scroll: false });
+    const isSubdomain =
+      typeof window !== "undefined" &&
+      detectSiteHost(window.location.host).isWildRiftHost;
+    const basePath = isSubdomain ? "/" : "/wild-rift";
+    router.replace(`${basePath}?espacio=${space}`, { scroll: false });
     if (scrollToId) {
       setTimeout(() => {
         document.getElementById(scrollToId)?.scrollIntoView({ behavior: "smooth" });
@@ -385,11 +391,13 @@ export default function WildRiftClient({
         className={`h-full overflow-hidden rounded-2xl ${surfaceClass}`}
       >
         <div className="flex h-full flex-col">
-          <div className="aspect-square overflow-hidden bg-black">
-            <img
+          <div className="relative aspect-square overflow-hidden bg-black">
+            <Image
               src={jersey.image}
               alt={jersey.title}
-              className="h-full w-full object-cover transition duration-500 hover:scale-105"
+              fill
+              sizes="(max-width: 768px) 85vw, 340px"
+              className="object-cover transition duration-500 hover:scale-105"
             />
           </div>
           <div className="p-4 flex-1 flex flex-col justify-between">
@@ -531,9 +539,13 @@ export default function WildRiftClient({
                     glowColor="rgba(16, 185, 129, 0.35)"
                     className="animate-float-slow overflow-hidden rounded-3xl border border-emerald-500/35 bg-black/80 shadow-2xl"
                   >
-                    <img
+                    <Image
                       src="/images/nexus/logo-nexus.jpg"
                       alt="Escudo oficial The OG Nexus Vipers"
+                      width={720}
+                      height={480}
+                      priority
+                      sizes="(max-width: 768px) 92vw, 440px"
                       className="w-full h-auto object-cover"
                     />
                   </Tilt3DCard>
@@ -1315,9 +1327,12 @@ export default function WildRiftClient({
                   glowColor="rgba(16, 185, 129, 0.3)"
                   className="overflow-hidden rounded-2xl border border-emerald-500/30 bg-black"
                 >
-                  <img
+                  <Image
                     src="/images/nexus/originals-crest.jpg"
                     alt="Emblema The Originals Nexus Vipers Est. MMXXIV"
+                    width={720}
+                    height={480}
+                    sizes="(max-width: 768px) 90vw, 420px"
                     className="w-full h-auto object-cover"
                   />
                 </Tilt3DCard>
@@ -1410,11 +1425,13 @@ export default function WildRiftClient({
                     glowColor="rgba(16, 185, 129, 0.25)"
                     className={`overflow-hidden rounded-3xl ${surfaceClass}`}
                   >
-                    <div className="aspect-[3/4] overflow-hidden bg-black">
-                      <img
+                    <div className="relative aspect-[3/4] overflow-hidden bg-black">
+                      <Image
                         src={member.image}
                         alt={member.name}
-                        className="animate-float-slow h-full w-full object-cover object-top"
+                        fill
+                        sizes="(max-width: 768px) 85vw, 320px"
+                        className="animate-float-slow object-cover object-top"
                       />
                     </div>
                     <div className="p-5">

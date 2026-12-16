@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import AdminDashboardClient from "@/components/AdminDashboardClient";
 import { getAdminSession } from "@/lib/admin-auth";
@@ -21,7 +22,9 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  const session = await getAdminSession();
+  const [session, h] = await Promise.all([getAdminSession(), headers()]);
+  const siteHost =
+    h.get("x-site-host") || h.get("x-forwarded-host") || h.get("host") || "";
   if (!session) {
     redirect("/admin/login");
   }
@@ -75,6 +78,7 @@ export default async function AdminPage() {
         initialGiveaways={giveaways}
         initialPlayers={players}
         initialChampionVotes={championVotes}
+        initialHost={siteHost}
       />
     );
   }
@@ -132,6 +136,7 @@ export default async function AdminPage() {
       initialGiveaways={giveaways}
       initialPlayers={players}
       initialChampionVotes={championVotes}
+      initialHost={siteHost}
     />
   );
 }

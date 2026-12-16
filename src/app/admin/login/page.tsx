@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import AnimatedBackdrop from "@/components/AnimatedBackdrop";
 import { useTheme } from "@/components/ThemeProvider";
+import { STUDIO_HOST, detectSiteHost } from "@/lib/domains";
 
 type AccountId = "nesdry" | "paolo" | "stiward";
 
@@ -54,6 +55,8 @@ const STAFF_PROFILES: Array<{
   },
 ];
 
+const emptySubscribe = () => () => {};
+
 export default function AdminLoginPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
@@ -66,6 +69,14 @@ export default function AdminLoginPage() {
   const selectedProfile =
     STAFF_PROFILES.find((p) => p.id === account) ?? STAFF_PROFILES[0];
   const isStaffWr = account !== "nesdry";
+  const publicHomeUrl = useSyncExternalStore(
+    emptySubscribe,
+    () =>
+      detectSiteHost(window.location.host).isAdminHost
+        ? `https://${STUDIO_HOST}`
+        : "/",
+    () => "/"
+  );
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -100,17 +111,31 @@ export default function AdminLoginPage() {
 
       {/* Barra superior privada del portal */}
       <div className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
-        <Link
-          href="/"
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition ${
-            isStaffWr
-              ? "border-emerald-500/30 bg-white/85 text-slate-900 hover:bg-emerald-500/15 dark:bg-[#0D131D]/85 dark:text-slate-100"
-              : "border-[#43389C]/25 bg-white/85 text-[#43389C] hover:bg-[#EEF0FF] dark:border-indigo-400/30 dark:bg-[#110F24]/85 dark:text-indigo-200"
-          }`}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Volver al sitio público
-        </Link>
+        {publicHomeUrl.startsWith("http") ? (
+          <a
+            href={publicHomeUrl}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition ${
+              isStaffWr
+                ? "border-emerald-500/30 bg-white/85 text-slate-900 hover:bg-emerald-500/15 dark:bg-[#0D131D]/85 dark:text-slate-100"
+                : "border-[#43389C]/25 bg-white/85 text-[#43389C] hover:bg-[#EEF0FF] dark:border-indigo-400/30 dark:bg-[#110F24]/85 dark:text-indigo-200"
+            }`}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Volver al sitio público
+          </a>
+        ) : (
+          <Link
+            href="/"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold backdrop-blur-md transition ${
+              isStaffWr
+                ? "border-emerald-500/30 bg-white/85 text-slate-900 hover:bg-emerald-500/15 dark:bg-[#0D131D]/85 dark:text-slate-100"
+                : "border-[#43389C]/25 bg-white/85 text-[#43389C] hover:bg-[#EEF0FF] dark:border-indigo-400/30 dark:bg-[#110F24]/85 dark:text-indigo-200"
+            }`}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Volver al sitio público
+          </Link>
+        )}
 
         <button
           type="button"

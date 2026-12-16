@@ -3,8 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --font-serif: "Cormorant Garamond", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: Georgia, serif;
+  --font-sans: system-ui, -apple-system, sans-serif;
 }
 
 @theme inline {
@@ -249,4 +249,18 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Modo adaptativo en celulares (<768px) y prefers-reduced-motion: libera GPU y batería */
+@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+  .animate-orb-orbit,
+  .animate-aurora,
+  .animate-grid-pan,
+  .animate-drift-prism,
+  .animate-ember,
+  .animate-kenburns,
+  .animate-float-slow,
+  .animate-breathe-zen {
+    animation: none !important;
+  }
 }

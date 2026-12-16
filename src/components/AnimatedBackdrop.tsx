@@ -17,16 +17,25 @@ export default function AnimatedBackdrop({
 }) {
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  const [isDesktop, setIsDesktop] = useState(false);
   const [riotChamps, setRiotChamps] =
     useState<WildRiftChampion[]>(WILD_RIFT_CHAMPIONS);
   const [slideIdx, setSlideIdx] = useState(0);
   const [paused, setPaused] = useState(false);
 
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
   const hasVideos = variant === "wild-rift" && videos.length > 0;
   const totalSlides = hasVideos ? videos.length : riotChamps.length;
 
   useEffect(() => {
-    if (variant !== "wild-rift" || videos.length > 0) return;
+    if (!isDesktop || variant !== "wild-rift" || videos.length > 0) return;
     let active = true;
     fetch("/api/champions/catalog")
       .then((res) => (res.ok ? res.json() : null))
@@ -37,7 +46,6 @@ export default function AnimatedBackdrop({
           data.champions.length > 0
         ) {
           const all = data.champions as WildRiftChampion[];
-          // Intercala por paso primo para recorrer variedad de campeones en el fondo
           const stride = 17;
           const ordered: WildRiftChampion[] = [];
           const seen = new Set<string>();
@@ -55,15 +63,48 @@ export default function AnimatedBackdrop({
     return () => {
       active = false;
     };
-  }, [variant, videos.length]);
+  }, [isDesktop, variant, videos.length]);
 
   useEffect(() => {
-    if (variant !== "wild-rift" || paused) return;
+    if (!isDesktop || variant !== "wild-rift" || paused) return;
     const interval = setInterval(() => {
       setSlideIdx((prev) => (prev + 1) % totalSlides);
     }, hasVideos ? 12000 : 5200);
     return () => clearInterval(interval);
-  }, [variant, paused, totalSlides, hasVideos]);
+  }, [isDesktop, variant, paused, totalSlides, hasVideos]);
+
+  // Modo móvil adaptativo: fondo ligero sin blur-3xl ni animaciones GPU costosas
+  if (!isDesktop) {
+    if (variant === "coaching") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10 bg-[#F4ECE1] dark:bg-[#12100C]"
+        />
+      );
+    }
+    if (variant === "wild-rift") {
+      return (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none fixed inset-0 -z-10 ${
+            isDark ? "bg-[#05080F]" : "bg-[#E9F0F8]"
+          }`}
+          style={{
+            backgroundImage: isDark
+              ? `radial-gradient(circle at 20% 15%, ${accentHex || "#10B981"}22, transparent 55%)`
+              : `radial-gradient(circle at 20% 15%, ${accentHex || "#10B981"}1A, transparent 55%)`,
+          }}
+        />
+      );
+    }
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[#FAF8F3] dark:bg-[#060510]"
+      />
+    );
+  }
 
   if (variant === "editorial") {
     return (
@@ -71,7 +112,6 @@ export default function AnimatedBackdrop({
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#FAF8F3] transition-colors duration-500 dark:bg-[#060510]"
       >
-        {/* Cuadrícula creativa en desplazamiento continuo */}
         <div
           className="animate-grid-pan absolute -inset-16"
           style={{
@@ -82,7 +122,6 @@ export default function AnimatedBackdrop({
           }}
         />
 
-        {/* 3 orbes luminosos en movimiento orbital */}
         <div className="animate-orb-orbit absolute -left-24 -top-20 h-[26rem] w-[26rem] rounded-full bg-[#43389C]/22 blur-3xl dark:bg-indigo-500/32" />
         <div
           className="animate-aurora absolute right-[-5rem] top-[18%] h-[24rem] w-[24rem] rounded-full bg-indigo-400/26 blur-3xl dark:bg-indigo-400/25"
@@ -93,14 +132,12 @@ export default function AnimatedBackdrop({
           style={{ animationDelay: "6s" }}
         />
 
-        {/* Anillos orbitales geométricos giratorios */}
         <div className="animate-spin-slow absolute -right-28 -top-28 h-[28rem] w-[28rem] rounded-full border border-dashed border-[#43389C]/22 dark:border-indigo-400/25" />
         <div
           className="animate-spin-slow absolute -bottom-32 -left-24 h-[26rem] w-[26rem] rounded-full border border-[#43389C]/15 dark:border-indigo-400/20"
           style={{ animationDirection: "reverse", animationDuration: "24s" }}
         />
 
-        {/* Prismas geométricos flotantes */}
         {[
           "top-[14%] left-[7%] h-14 w-14 rotate-12",
           "top-[22%] right-[10%] h-16 w-16 -rotate-12",
@@ -114,7 +151,6 @@ export default function AnimatedBackdrop({
           />
         ))}
 
-        {/* Partículas ascendentes sutiles */}
         {[10, 24, 42, 60, 78, 91].map((leftPct, i) => (
           <span
             key={leftPct}
@@ -135,7 +171,6 @@ export default function AnimatedBackdrop({
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#F4ECE1] transition-colors duration-500 dark:bg-[#12100C]"
       >
-        {/* Textura orgánica de puntos en desplazamiento suave */}
         <div
           className="animate-grid-pan absolute -inset-16 opacity-60"
           style={{
@@ -147,7 +182,6 @@ export default function AnimatedBackdrop({
           }}
         />
 
-        {/* Nubes orgánicas en salvia, terracota suave y arena cálida */}
         <div
           className="animate-orb-orbit absolute -left-24 -top-20 h-[28rem] w-[28rem] rounded-full blur-3xl"
           style={{
@@ -175,7 +209,6 @@ export default function AnimatedBackdrop({
           }}
         />
 
-        {/* 3 ondas concéntricas zen de respiración */}
         <div className="absolute inset-0 flex items-center justify-center">
           {[
             { size: "h-[240px] w-[240px] sm:h-[320px] sm:w-[320px]", delay: "0s", tone: "border-[#6B7F5E]/30 dark:border-[#8FA882]/25" },
@@ -190,7 +223,6 @@ export default function AnimatedBackdrop({
           ))}
         </div>
 
-        {/* 7 partículas botánicas / arena flotando despacio */}
         {[8, 21, 35, 50, 64, 79, 92].map((leftPct, i) => (
           <span
             key={leftPct}
@@ -235,6 +267,7 @@ export default function AnimatedBackdrop({
           />
         ) : (
           <div className="relative h-full w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               key={currentChamp.id}
               src={currentChamp.splashUrl}
@@ -269,9 +302,9 @@ export default function AnimatedBackdrop({
         ))}
       </div>
 
-      {/* Control discreto en esquina inferior izquierda */}
+      {/* Control discreto en esquina inferior izquierda (solo desktop) */}
       <div
-        className={`fixed bottom-5 left-5 z-40 hidden sm:flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md shadow-lg ${
+        className={`fixed bottom-5 left-5 z-40 flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md shadow-lg ${
           isDark
             ? "border-emerald-400/30 bg-[#070B10]/85 text-slate-200"
             : "border-indigo-500/30 bg-white/90 text-slate-800"

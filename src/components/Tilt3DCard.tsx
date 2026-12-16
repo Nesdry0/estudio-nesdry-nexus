@@ -19,6 +19,13 @@ export default function Tilt3DCard({
   });
 
   function handleMove(e: React.MouseEvent<HTMLDivElement>) {
+    if (
+      typeof window !== "undefined" &&
+      (window.innerWidth < 768 ||
+        window.matchMedia("(pointer: coarse)").matches)
+    ) {
+      return;
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
     const y = (e.clientY - rect.top) / rect.height;
@@ -34,6 +41,7 @@ export default function Tilt3DCard({
   }
 
   function handleLeave() {
+    if (!style.active) return;
     setStyle({
       transform: "perspective(900px) rotateX(0deg) rotateY(0deg) scale3d(1,1,1)",
       spotX: 50,
@@ -47,12 +55,12 @@ export default function Tilt3DCard({
       onMouseMove={handleMove}
       onMouseLeave={handleLeave}
       style={{ transform: style.transform }}
-      className={`relative transition-transform duration-200 ease-out will-change-transform ${className}`}
+      className={`relative transition-transform duration-200 ease-out md:will-change-transform ${className}`}
     >
-      {/* Brillo especular 3D siguiendo al cursor */}
+      {/* Brillo especular 3D siguiendo al cursor (solo desktop) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-300"
+        className="hidden md:block pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-300"
         style={{
           opacity: style.active ? 1 : 0,
           background: `radial-gradient(circle at ${style.spotX}% ${style.spotY}%, ${glowColor}, transparent 60%)`,

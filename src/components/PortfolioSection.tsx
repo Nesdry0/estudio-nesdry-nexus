@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import {
   Code2,
   ExternalLink,
@@ -43,14 +44,28 @@ export default function PortfolioSection({
         <article className="flex h-full flex-col justify-between">
           <div>
             {item.image && (
-              <div className="mb-4 overflow-hidden rounded-2xl border border-[#43389C]/15 bg-[#0E0B24] aspect-[16/10]">
-                <img
-                  src={item.image}
-                  alt={item.title}
-                  className={`h-full w-full object-cover transition-transform duration-500 hover:scale-105 ${
-                    isWolf ? "animate-bob" : ""
-                  }`}
-                />
+              <div className="relative mb-4 overflow-hidden rounded-2xl border border-[#43389C]/15 bg-[#0E0B24] aspect-[16/10]">
+                {item.image.startsWith("data:") ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.image}
+                    alt={item.title}
+                    loading="lazy"
+                    className={`h-full w-full object-cover transition-transform duration-500 hover:scale-105 ${
+                      isWolf ? "animate-bob" : ""
+                    }`}
+                  />
+                ) : (
+                  <Image
+                    src={item.image}
+                    alt={item.title}
+                    fill
+                    sizes="(max-width: 768px) 88vw, 360px"
+                    className={`object-cover transition-transform duration-500 hover:scale-105 ${
+                      isWolf ? "animate-bob" : ""
+                    }`}
+                  />
+                )}
               </div>
             )}
 

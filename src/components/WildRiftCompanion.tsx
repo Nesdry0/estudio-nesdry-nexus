@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { RefreshCw, Search, Sparkles, Swords, X } from "lucide-react";
 import { WILD_RIFT_CHAMPIONS } from "@/lib/default-data";
 import { WildRiftChampion } from "@/lib/types";
@@ -164,17 +165,20 @@ export default function WildRiftCompanion({
               </div>
 
               <div className="grid max-h-[340px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4">
-                {filtered.map((champ) => (
+                {(search.trim() ? filtered.slice(0, 60) : filtered.slice(0, 24)).map((champ) => (
                   <button
                     key={champ.id}
                     type="button"
                     onClick={() => chooseChampion(champ)}
                     className="group flex flex-col items-center rounded-2xl border border-white/10 bg-white/5 p-3 text-center transition hover:border-emerald-400 hover:bg-emerald-500/15"
                   >
-                    <img
+                    <Image
                       src={champ.avatarUrl}
                       alt={champ.name}
-                      loading="lazy"
+                      width={56}
+                      height={56}
+                      unoptimized
+                      sizes="56px"
                       className="h-14 w-14 rounded-full border-2 border-emerald-400/50 object-cover transition group-hover:scale-110"
                     />
                     <span className="mt-2 text-xs font-extrabold text-white">
@@ -189,7 +193,12 @@ export default function WildRiftCompanion({
 
               <div className="flex items-center justify-between pt-2 border-t border-white/10">
                 <span className="text-[11px] text-slate-400">
-                  Mostrando {filtered.length} de {catalog.length} campeones
+                  Mostrando{" "}
+                  {Math.min(
+                    filtered.length,
+                    search.trim() ? 60 : 24
+                  )}{" "}
+                  de {filtered.length} campeones (usa el buscador arriba)
                 </span>
                 <button
                   type="button"
@@ -216,9 +225,13 @@ export default function WildRiftCompanion({
               background: `linear-gradient(135deg, ${selectedChamp.accent}, #10B981)`,
             }}
           >
-            <img
+            <Image
               src={selectedChamp.avatarUrl}
               alt={selectedChamp.name}
+              width={56}
+              height={56}
+              unoptimized
+              sizes="56px"
               className="h-14 w-14 rounded-full border-2 border-[#070B10] object-cover"
             />
           </button>

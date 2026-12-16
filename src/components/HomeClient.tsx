@@ -1,20 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
   Bot,
   Calculator,
   Code2,
-  Compass,
   Film,
   LayoutGrid,
   LayoutTemplate,
   Megaphone,
   PenTool,
   Sparkles,
-  Swords,
   User,
 } from "lucide-react";
 import { SERVICES_CATALOG } from "@/lib/default-data";
@@ -188,9 +187,13 @@ export default function HomeClient({
                 glowColor="rgba(99, 102, 241, 0.35)"
                 className="animate-float-slow mx-auto max-w-sm overflow-hidden rounded-3xl border border-[#43389C]/30 bg-[#0E0B24] shadow-2xl dark:border-indigo-400/40"
               >
-                <img
+                <Image
                   src="/images/hero-3d-studio.jpg"
                   alt="Arte 3D Estudio Creativo Nesdry Osorio"
+                  width={640}
+                  height={640}
+                  priority
+                  sizes="(max-width: 768px) 90vw, 384px"
                   className="h-auto w-full object-cover"
                 />
               </Tilt3DCard>
@@ -242,71 +245,36 @@ export default function HomeClient({
           onServiceChange={setSelectedService}
         />
 
-        {/* Hub hacia los otros mundos */}
+        {/* Historia & Trayectoria Profesional */}
         <section className="py-10">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#43389C] dark:text-indigo-300">
-            <Compass className="h-4 w-4" />
-            <span>Mis otros mundos</span>
-          </div>
-          <div className="mt-4 grid gap-5 md:grid-cols-2">
-            <Tilt3DCard
-              glowColor="rgba(16, 185, 129, 0.28)"
-              className="rounded-3xl border border-emerald-500/35 bg-[#0A0F16] p-7 text-white"
+          <Tilt3DCard
+            glowColor="rgba(99, 102, 241, 0.25)"
+            className="rounded-3xl border border-[#43389C]/25 bg-white p-7 text-[#141224] dark:border-indigo-500/30 dark:bg-[#110F24] dark:text-white"
+          >
+            <Link
+              href="/sobre-mi"
+              className="group flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <Link
-                href="/wild-rift?espacio=arena"
-                className="group flex h-full flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold uppercase tracking-wider">
-                    <Swords className="h-4 w-4" />
-                    <span>Torneos de Wild Rift Chile</span>
-                  </div>
-                  <h3 className="mt-2 text-2xl font-bold">
-                    {settings.community_name}
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-300">
-                    Elige a tu campeón favorito como guía, explora los torneos
-                    Fearless BO3/BO5 (1v1 a 5v5), jugadas en TikTok y nuestra
-                    familia en Discord.
-                  </p>
+              <div>
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#43389C] dark:text-indigo-300">
+                  <User className="h-4 w-4" />
+                  <span>Historia & Trayectoria</span>
                 </div>
-                <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-400 group-hover:translate-x-1 transition-transform">
-                  Entrar a la arena
-                  <ArrowRight className="h-4 w-4" />
-                </span>
-              </Link>
-            </Tilt3DCard>
-
-            <Tilt3DCard
-              glowColor="rgba(99, 102, 241, 0.25)"
-              className="rounded-3xl border border-[#43389C]/25 bg-white p-7 text-[#141224] dark:border-indigo-500/30 dark:bg-[#110F24] dark:text-white"
-            >
-              <Link
-                href="/sobre-mi"
-                className="group flex h-full flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-2 text-[#43389C] dark:text-indigo-300 text-xs font-bold uppercase tracking-wider">
-                    <User className="h-4 w-4" />
-                    <span>Historia & Trayectoria</span>
-                  </div>
-                  <h3 className="mt-2 text-2xl font-bold">
-                    Sobre mí · Analista Programadora & Técnica en Contabilidad
-                  </h3>
-                  <p className="mt-2 text-sm text-[#141224]/75 dark:text-slate-300">
-                    Actualmente en Práctica Profesional y próximamente
-                    Ingeniera en Informática. Conoce mis programas, servicios
-                    contables e IAs.
-                  </p>
-                </div>
-                <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#43389C] dark:text-indigo-300 group-hover:translate-x-1 transition-transform">
-                  Ir a Sobre mí
-                  <ArrowRight className="h-4 w-4" />
-                </span>
-              </Link>
-            </Tilt3DCard>
-          </div>
+                <h3 className="mt-2 text-2xl font-bold">
+                  Sobre mí · Analista Programadora & Técnica en Contabilidad
+                </h3>
+                <p className="mt-2 max-w-2xl text-sm text-[#141224]/75 dark:text-slate-300">
+                  Actualmente en Práctica Profesional y próximamente Ingeniera
+                  en Informática. Conoce mis programas, servicios contables e
+                  IAs conectadas.
+                </p>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#EEF0FF] px-5 py-2.5 text-sm font-semibold text-[#43389C] transition-transform group-hover:translate-x-1 dark:bg-indigo-500/20 dark:text-indigo-200">
+                Ir a Sobre mí
+                <ArrowRight className="h-4 w-4" />
+              </span>
+            </Link>
+          </Tilt3DCard>
         </section>
       </div>
     </div>

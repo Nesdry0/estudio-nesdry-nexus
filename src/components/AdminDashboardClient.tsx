@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import type { AdminSession } from "@/lib/admin-auth";
 import { compressImageToDataUrl } from "@/lib/compress-image";
+import { getSiteLinks } from "@/lib/domains";
 import {
   BackgroundVideo,
   CommunityGiveaway,
@@ -154,6 +155,7 @@ export default function AdminDashboardClient({
   initialGiveaways,
   initialPlayers,
   initialChampionVotes,
+  initialHost = "",
 }: {
   adminSession: AdminSession;
   initialSettings: SiteSettings;
@@ -169,10 +171,12 @@ export default function AdminDashboardClient({
   initialGiveaways: CommunityGiveaway[];
   initialPlayers: PlayerRosterItem[];
   initialChampionVotes: Record<string, number>;
+  initialHost?: string;
 }) {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const isOwner = adminSession.role === "owner";
+  const siteLinks = getSiteLinks(initialHost);
 
   const [tab, setTab] = useState<AdminTab>("overview");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -1734,7 +1738,7 @@ export default function AdminDashboardClient({
           <div className="flex flex-wrap items-center gap-2">
             {isOwner && (
               <a
-                href="/"
+                href={siteLinks.studioUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hidden sm:inline-flex items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-xs font-semibold hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10"
@@ -1744,7 +1748,7 @@ export default function AdminDashboardClient({
               </a>
             )}
             <a
-              href="/wild-rift?espacio=arena"
+              href={siteLinks.wildRiftUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="hidden sm:inline-flex items-center gap-1 rounded-full border border-emerald-500/35 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"

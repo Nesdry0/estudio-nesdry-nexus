@@ -1,50 +1,41 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import {
-  ChevronDown,
-  Compass,
-  Leaf,
-  Menu,
-  Moon,
-  Sparkles,
-  Sun,
-  Swords,
-  User,
-  X,
-} from "lucide-react";
+import { Menu, Moon, Sun, Swords, User, X } from "lucide-react";
+import { detectSiteHost, getSiteLinks } from "@/lib/domains";
 import { SiteSettings } from "@/lib/types";
 import BrandLogo from "./BrandLogo";
 import { useTheme } from "./ThemeProvider";
 
-function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
+function NavbarContent({
+  initialSettings,
+  initialHost = "",
+}: {
+  initialSettings: SiteSettings;
+  initialHost?: string;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const isAdmin = pathname.startsWith("/admin");
-  const isNexus = pathname.startsWith("/wild-rift") || pathname.startsWith("/cuenta");
-  const isCoaching = pathname.startsWith("/coaching");
+  const hostInfo = detectSiteHost(initialHost);
+  const links = getSiteLinks(initialHost);
+
+  const isAdmin = pathname.startsWith("/admin") || hostInfo.isAdminHost;
+  const isNexus =
+    pathname.startsWith("/wild-rift") ||
+    pathname.startsWith("/cuenta") ||
+    hostInfo.isWildRiftHost;
+  const isCoaching = !isNexus && pathname.startsWith("/coaching");
   const activeWrSpace = searchParams.get("espacio") || "arena";
 
   const { theme, toggleTheme } = useTheme();
-  const [settings, setSettings] = useState<SiteSettings>(initialSettings);
   const [loggedUser, setLoggedUser] = useState<{ name: string } | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [spacesOpen, setSpacesOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!isNexus || isAdmin) return;
     let active = true;
-    fetch("/api/settings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data?.settings) {
-          setSettings(data.settings);
-        }
-      })
-      .catch(() => {});
-
     fetch("/api/auth/me", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -57,32 +48,19 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
     return () => {
       active = false;
     };
-  }, [pathname]);
-
-  useEffect(() => {
-    function handleOutside(e: MouseEvent) {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
-        setSpacesOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
+  }, [pathname, isNexus, isAdmin]);
 
   if (isAdmin) {
     return null;
   }
 
   const wildRiftLinks = [
-    { href: "/wild-rift?espacio=arena", key: "arena", label: "Arena" },
-    { href: "/wild-rift?espacio=torneos", key: "torneos", label: "Torneos" },
-    { href: "/wild-rift?espacio=clips", key: "clips", label: "Clips" },
-    { href: "/wild-rift?espacio=merch", key: "merch", label: "Camisetas" },
+    { href: `${links.wildRiftSpacePrefix}arena`, key: "arena", label: "Arena" },
+    { href: `${links.wildRiftSpacePrefix}torneos`, key: "torneos", label: "Torneos" },
+    { href: `${links.wildRiftSpacePrefix}clips`, key: "clips", label: "Clips" },
+    { href: `${links.wildRiftSpacePrefix}merch`, key: "merch", label: "Camisetas" },
     {
-      href: "/wild-rift?espacio=originals",
+      href: `${links.wildRiftSpacePrefix}originals`,
       key: "originals",
       label: "The Originals",
     },
@@ -94,67 +72,23 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
     { href: "/#portafolio", key: "portafolio", label: "Portafolio" },
     { href: "/#cotizador", key: "cotizador", label: "Cotizador" },
     { href: "/sobre-mi", key: "sobre-mi", label: "Sobre mí" },
+    ...(initialSettings.coaching_enabled
+      ? [{ href: "/coaching", key: "coaching", label: "Coaching" }]
+      : []),
   ];
 
   const coachingLinks = [
     { href: "/coaching", key: "coaching-home", label: "Coaching & Paz" },
     { href: "/coaching#respiracion", key: "respiracion", label: "Respiración 4-4-6" },
     { href: "/sobre-mi", key: "sobre-mi", label: "Sobre mí" },
-  ];
-
-  const worldSpaces = [
-    {
-      href: "/",
-      label: "Estudio Creativo",
-      desc: "Servicios, IA, Portafolio & Cotizador",
-      active: pathname === "/",
-      icon: <Sparkles className="h-4 w-4" />,
-    },
-    {
-      href: "/wild-rift?espacio=arena",
-      label: `${settings.community_name} · Wild Rift`,
-      desc: "Torneos 1v1–5v5, Campeones, Clips & Merch",
-      active: isNexus,
-      icon: <Swords className="h-4 w-4 text-emerald-400" />,
-    },
-    {
-      href: "/sobre-mi",
-      label: "Sobre mí",
-      desc: "Historia, Programación & Contabilidad",
-      active: pathname.startsWith("/sobre-mi"),
-      icon: <User className="h-4 w-4" />,
-    },
-    ...(isNexus
-      ? [
-          {
-            href: "/cuenta",
-            label: loggedUser
-              ? `Mi Cuenta (${loggedUser.name})`
-              : "Cuenta Jugadores · Sorteos",
-            desc: "Publicaciones, sorteos exclusivos y mis torneos",
-            active: pathname.startsWith("/cuenta"),
-            icon: <User className="h-4 w-4 text-emerald-400" />,
-          },
-        ]
-      : []),
-    ...(settings.coaching_enabled
-      ? [
-          {
-            href: "/coaching",
-            label: "Coaching · Concentración & Paz",
-            desc: "Respiración 4-4-6, claridad mental y acompañamiento",
-            active: pathname.startsWith("/coaching"),
-            icon: <Leaf className="h-4 w-4 text-[#5F6F52] dark:text-[#A3B899]" />,
-          },
-        ]
-      : []),
+    { href: "/", key: "home", label: "Estudio" },
   ];
 
   return (
     <header
       className={`sticky top-0 z-40 border-b backdrop-blur-md transition-colors duration-300 ${
         isNexus
-          ? "bg-white/90 border-emerald-500/25 text-slate-900 dark:bg-[#070B10]/92 dark:border-emerald-500/20 dark:text-slate-100"
+          ? "bg-white/92 border-emerald-500/25 text-slate-900 dark:bg-[#070B10]/92 dark:border-emerald-500/20 dark:text-slate-100"
           : isCoaching
             ? "bg-[#F4ECE1]/92 border-[#8C6239]/20 text-[#2C241B] dark:bg-[#14110D]/92 dark:border-[#C8AD8D]/20 dark:text-[#F4EDE2]"
             : "bg-[#FAF8F3]/92 border-[#43389C]/15 text-[#141224] dark:bg-[#060510]/92 dark:border-indigo-500/25 dark:text-[#EEF0FF]"
@@ -162,7 +96,7 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <Link
-          href={isNexus ? "/wild-rift?espacio=arena" : isCoaching ? "/coaching" : "/"}
+          href={isNexus ? links.wildRiftHomePath : isCoaching ? "/coaching" : "/"}
           className="flex items-center gap-3 font-semibold tracking-tight"
         >
           {isNexus ? (
@@ -172,7 +106,7 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
               </span>
               <span className="flex flex-col leading-tight">
                 <span className="text-sm font-bold">
-                  {settings.community_name}
+                  {initialSettings.community_name}
                 </span>
                 <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                   Wild Rift Chile
@@ -183,7 +117,9 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
             <>
               <BrandLogo size="sm" />
               <span className="flex flex-col leading-tight">
-                <span className="text-sm font-bold">{settings.site_title}</span>
+                <span className="text-sm font-bold">
+                  {initialSettings.site_title}
+                </span>
                 <span
                   className={`text-[11px] font-medium ${
                     isCoaching
@@ -198,11 +134,12 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
           )}
         </Link>
 
-        {/* Navegación escritorio */}
+        {/* Navegación escritorio 100% independiente por sitio */}
         <nav className="hidden lg:flex items-center gap-1">
           {isNexus
             ? wildRiftLinks.map((item) => {
-                const active = activeWrSpace === item.key;
+                const active =
+                  !pathname.startsWith("/cuenta") && activeWrSpace === item.key;
                 return (
                   <Link
                     key={item.key}
@@ -221,7 +158,7 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
                 const active =
                   item.key === "home"
                     ? pathname === "/"
-                    : item.key === "coaching-home"
+                    : item.key === "coaching-home" || item.key === "coaching"
                       ? pathname === "/coaching"
                       : item.key === "sobre-mi" &&
                         pathname.startsWith("/sobre-mi");
@@ -257,71 +194,6 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
               {loggedUser ? loggedUser.name.split(" ")[0] : "Ingresar"}
             </Link>
           )}
-
-          {/* Selector explícito para cambiar de mundo */}
-          <div ref={dropdownRef} className="relative ml-1">
-            <button
-              type="button"
-              onClick={() => setSpacesOpen((o) => !o)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                isNexus
-                  ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 hover:bg-indigo-500/25"
-                  : isCoaching
-                    ? "border-[#5F6F52]/35 bg-[#FBF7F0] text-[#4A5840] hover:bg-[#E7ECE2] dark:border-[#8FA882]/30 dark:bg-[#1C1712] dark:text-[#B8CCA9]"
-                    : "border-[#43389C]/30 bg-white text-[#43389C] hover:bg-[#EEF0FF] dark:border-indigo-400/35 dark:bg-[#110F24] dark:text-indigo-300"
-              }`}
-            >
-              <Compass className="h-3.5 w-3.5" />
-              <span>Espacios</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${
-                  spacesOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {spacesOpen && (
-              <div
-                className={`absolute right-0 mt-2 w-72 overflow-hidden rounded-2xl border p-2 shadow-2xl ${
-                  isNexus
-                    ? "border-emerald-500/25 bg-white text-slate-900 dark:bg-[#0D131D] dark:text-slate-100"
-                    : isCoaching
-                      ? "border-[#8C6239]/25 bg-[#FBF7F0] text-[#2C241B] dark:border-[#C8AD8D]/25 dark:bg-[#1C1712] dark:text-[#F4EDE2]"
-                      : "border-[#43389C]/25 bg-white text-[#141224] dark:border-indigo-500/30 dark:bg-[#110F24] dark:text-[#EEF0FF]"
-                }`}
-              >
-                <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider opacity-60">
-                  Cambiar de espacio
-                </p>
-                {worldSpaces.map((space) => (
-                  <Link
-                    key={space.href}
-                    href={space.href}
-                    onClick={() => setSpacesOpen(false)}
-                    className={`flex items-start gap-2.5 rounded-xl px-3 py-2.5 transition ${
-                      space.active
-                        ? isNexus
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                          : isCoaching
-                            ? "bg-[#E7ECE2] text-[#4A5840] dark:bg-[#2A3325] dark:text-[#B8CCA9]"
-                            : "bg-[#EEF0FF] text-[#43389C] dark:bg-indigo-500/20 dark:text-indigo-200"
-                        : "hover:bg-black/5 dark:hover:bg-white/5"
-                    }`}
-                  >
-                    <span className="mt-0.5 shrink-0">{space.icon}</span>
-                    <span className="min-w-0">
-                      <span className="block text-xs font-bold">
-                        {space.label}
-                      </span>
-                      <span className="block text-[11px] opacity-70">
-                        {space.desc}
-                      </span>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
 
           <button
             type="button"
@@ -392,25 +264,22 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
         </div>
       </div>
 
-      {/* Menú móvil */}
+      {/* Menú móvil independiente */}
       {mobileOpen && (
         <div
-          className={`lg:hidden border-t px-4 py-4 space-y-4 ${
+          className={`lg:hidden border-t px-4 py-4 space-y-1 ${
             isNexus
               ? "bg-white border-emerald-500/20 dark:bg-[#0B111A]"
               : "bg-[#FAF8F3] border-[#43389C]/15 dark:bg-[#060510] dark:border-indigo-500/25"
           }`}
         >
-          <div className="space-y-1">
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider opacity-60">
-              {isNexus ? "Dentro de Wild Rift Chile" : "Dentro del Estudio"}
-            </p>
-            {(isNexus ? wildRiftLinks : studioLinks).map((item) => {
+          {(isNexus ? wildRiftLinks : isCoaching ? coachingLinks : studioLinks).map(
+            (item) => {
               const active = isNexus
-                ? activeWrSpace === item.key
+                ? !pathname.startsWith("/cuenta") && activeWrSpace === item.key
                 : item.key === "home"
                   ? pathname === "/"
-                  : false;
+                  : item.key === "sobre-mi" && pathname.startsWith("/sobre-mi");
               return (
                 <Link
                   key={item.key}
@@ -429,31 +298,8 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
                   {item.label}
                 </Link>
               );
-            })}
-          </div>
-
-          <div className="border-t border-black/10 dark:border-white/10 pt-3 space-y-1">
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider opacity-60">
-              Cambiar de espacio
-            </p>
-            {worldSpaces.map((space) => (
-              <Link
-                key={space.href}
-                href={space.href}
-                onClick={() => setMobileOpen(false)}
-                className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium ${
-                  space.active
-                    ? isNexus
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "bg-[#EEF0FF] text-[#43389C] dark:bg-indigo-500/20 dark:text-indigo-200"
-                    : "opacity-85 hover:bg-black/5 dark:hover:bg-white/5"
-                }`}
-              >
-                {space.icon}
-                <span>{space.label}</span>
-              </Link>
-            ))}
-          </div>
+            }
+          )}
         </div>
       )}
     </header>
@@ -462,12 +308,17 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
 
 export default function Navbar({
   initialSettings,
+  initialHost = "",
 }: {
   initialSettings: SiteSettings;
+  initialHost?: string;
 }) {
   return (
     <Suspense fallback={<div className="h-16" />}>
-      <NavbarContent initialSettings={initialSettings} />
+      <NavbarContent
+        initialSettings={initialSettings}
+        initialHost={initialHost}
+      />
     </Suspense>
   );
 }
