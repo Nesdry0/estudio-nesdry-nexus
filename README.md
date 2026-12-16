@@ -15,7 +15,7 @@ Web dinámica multifaceta construida con **Next.js (App Router)**, **Tailwind CS
 npm install
 npm run dev
 ```
-Abre `http://localhost:3000`. Sin configurar Supabase funciona inmediatamente usando almacenamiento local (`.local-data.json`). Para entrar al panel en local visita `/admin` (clave de desarrollo por defecto: `nexus-admin-2026`).
+Abre `http://localhost:3000`. Sin configurar Supabase funciona inmediatamente usando almacenamiento local (`.local-data.json`). Para entrar al panel en local visita `/admin` (define tus claves en `.env.local`, ver `.env.example`).
 
 ## Cómo publicar gratis en Vercel + Supabase + tu dominio `.name`
 1. **Supabase:** Crea un proyecto gratis, ve al **SQL Editor** y ejecuta el contenido completo de `supabase/schema.sql`. Copia `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`.

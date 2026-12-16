@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin-auth";
 import { sendConfirmationEmail, sendDiscordWebhook } from "@/lib/notifications";
-import { createTicket, getTickets, updateTicketStatus } from "@/lib/store";
+import {
+  createTicket,
+  deleteTicket,
+  getTickets,
+  updateTicketStatus,
+} from "@/lib/store";
 
 export async function GET() {
   const session = await getAdminSession();
@@ -79,17 +84,63 @@ export async function PATCH(req: Request) {
   if (!session) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  const body = await req.json();
-  if (session.role !== "owner") {
-    const all = await getTickets();
-    const target = all.find((t) => t.id === body.id);
-    if (!target || (target.origin !== "wild-rift" && target.origin !== "sponsor")) {
-      return NextResponse.json(
-        { error: "Solo puedes gestionar tickets de Wild Rift o Sponsors" },
-        { status: 403 }
-      );
+  try {
+    const body = await req.json();
+    if (session.role !== "owner") {
+      const all = await getTickets();
+      const target = all.find((t) => t.id === body.id);
+      if (
+        !target ||
+        (target.origin !== "wild-rift" && target.origin !== "sponsor")
+      ) {
+        return NextResponse.json(
+          { error: "Solo puedes gestionar tickets de Wild Rift o Sponsors" },
+          { status: 403 }
+        );
+      }
     }
+    const ticket = await updateTicketStatus(body.id, body.status);
+    return NextResponse.json({ ticket });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error ? err.message : "No se pudo actualizar el ticket",
+      },
+      { status: 500 }
+    );
   }
-  const ticket = await updateTicketStatus(body.id, body.status);
-  return NextResponse.json({ ticket });
+}
+
+export async function DELETE(req: Request) {
+  const session = await getAdminSession();
+  if (!session) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+  const id = new URL(req.url).searchParams.get("id")?.trim();
+  if (!id) {
+    return NextResponse.json({ error: "Falta id" }, { status: 400 });
+  }
+  try {
+    if (session.role !== "owner") {
+      const all = await getTickets();
+      const target = all.find((t) => t.id === id);
+      if (
+        !target ||
+        (target.origin !== "wild-rift" && target.origin !== "sponsor")
+      ) {
+        return NextResponse.json(
+          { error: "Solo puedes eliminar tickets de Wild Rift o Sponsors" },
+          { status: 403 }
+        );
+      }
+    }
+    await deleteTicket(id);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "No se pudo eliminar" },
+      { status: 500 }
+    );
+  }
 }

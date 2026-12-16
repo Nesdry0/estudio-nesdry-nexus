@@ -211,7 +211,7 @@ function buildFallbackReply(
     q.includes("admin") ||
     q.includes("login")
   ) {
-    return "El equipo fundador de The OG Nexus Vipers está liderado por Nesdry junto a sus administradores Paolo y Stiward. Los jugadores ingresan en /cuenta, y el staff entra desde /admin/login eligiendo su propio perfil.";
+    return "El equipo fundador de The OG Nexus Vipers está liderado por Nesdry junto a sus administradores Paolo y Stiward. Los jugadores pueden crear su cuenta o iniciar sesión en /cuenta para recibir anuncios y participar en los sorteos de la comunidad.";
   }
 
   if (q.includes("sorteo") || q.includes("ruleta") || q.includes("cuenta")) {
@@ -372,7 +372,7 @@ DATOS OFICIALES VERIFICADOS:
 ${SERVICES_CATALOG.map((s) => `- ${s.title}: ${s.priceClp} / ${s.priceUsd} (${s.description})`).join("\n")}
 - Torneos activos (1v1, 2v2, 3v3, 4v4, 5v5 con Doble Validación Paso 1 -> Paso 2):
 ${tournamentsSummary}
-- Staff fundadores (The Originals): Nesdry (Líder), Paolo (Admin) y Stiward (Mod/Admin). Jugadores se registran en /cuenta para sorteos y anuncios; el staff entra en /admin/login.
+- Staff fundadores (The Originals): Nesdry (Líder), Paolo (Admin) y Stiward (Mod/Admin). Los jugadores se registran en /cuenta para sorteos y anuncios de la comunidad.
 `;
 
     const conversationText = messages

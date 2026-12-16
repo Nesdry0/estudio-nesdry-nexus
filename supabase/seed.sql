@@ -54,14 +54,7 @@ insert into public.site_settings (
   ''
 ) on conflict (id) do nothing;
 
--- 2. Clips iniciales de jugadas de la comunidad (@vipersnxs)
-insert into public.tiktok_highlights (id, title, player_handle, tiktok_url, tournament_label, created_at) values
-  ('00000000-0000-4000-8000-000000000101', 'Pentakill en ranked de la comunidad', '@vipersnxs', 'https://www.tiktok.com/@vipersnxs', 'Jugada de la Comunidad', '2026-12-09T12:00:00Z'),
-  ('00000000-0000-4000-8000-000000000102', 'Outplay 1v1 al límite en Mid', '@vipersnxs', 'https://www.tiktok.com/@vipersnxs', 'Jugada de la Comunidad', '2026-12-10T12:00:00Z'),
-  ('00000000-0000-4000-8000-000000000103', 'Robo de Barón decisivo de la familia Viper', '@vipersnxs', 'https://www.tiktok.com/@vipersnxs', 'Highlight @vipersnxs', '2026-12-11T12:00:00Z')
-on conflict (id) do nothing;
-
--- 3. Portafolio y Programas iniciales
+-- 2. Portafolio y Programas iniciales
 insert into public.portfolio_items (id, category, title, subtitle, description, image, tags, demo_url, repo_url, created_at) values
   (
     '00000000-0000-4000-8000-000000000201',
@@ -125,7 +118,7 @@ insert into public.portfolio_items (id, category, title, subtitle, description, 
   )
 on conflict (id) do nothing;
 
--- 4. Bloques de /sobre-mi
+-- 3. Bloques de /sobre-mi
 insert into public.cv_items (id, category, title, organization, period, description, tags, sort_order) values
   ('00000000-0000-4000-8000-000000000301', 'experience', 'Práctica Profesional — Analista Programadora', 'Actualmente en curso', 'En curso', 'Aplicación práctica de desarrollo de software, APIs, bases de datos e integración de soluciones digitales reales en entorno profesional.', array['Práctica Profesional', 'Desarrollo Web', 'APIs', 'Datos'], 1),
   ('00000000-0000-4000-8000-000000000302', 'experience', 'Encargada de Conciliaciones Bancarias', 'Área Financiera / Administrativa', 'Agosto 2024 – Diciembre 2025', 'Gestión integral de conciliaciones bancarias, registro de ingresos por subvenciones y licencias médicas, control de documentación financiera y cumplimiento estricto de plazos.', array['Conciliaciones', 'Control de Flujos', 'Excel', 'Cumplimiento Normativo'], 2),
@@ -136,35 +129,3 @@ insert into public.cv_items (id, category, title, organization, period, descript
   ('00000000-0000-4000-8000-000000000307', 'skill', 'Diseño Creativo, Canva, IA, UX/UI & Contabilidad', 'Enfoque Creativo + Financiero', 'Activo', 'Diseño en Canva (plantillas editables para clientes), diseño UX/UI en Figma, IA creativa/generativa, logotipos, edición de video y campañas; además de servicios contables, conciliaciones bancarias, ciberseguridad básica e inglés B1+.', array['Canva', 'Figma UX/UI', 'IA Creativa', 'Video & Campañas', 'Contabilidad'], 7)
 on conflict (id) do nothing;
 
--- 5. Publicaciones y Sorteo inaugural para /cuenta
-insert into public.community_posts (id, title, content, category, author, pinned, created_at) values
-  ('00000000-0000-4000-8000-000000000401', '¡Bienvenidos al Portal Oficial de Jugadores Nexus Vipers!', 'Aquí Nesdry, Paolo y Stiward compartiremos los anuncios oficiales, cambios de horarios, sorteos de aspectos/cupos gratis y novedades de nuestra familia en Chile.', 'familia', 'Nesdry, Paolo & Stiward', true, '2026-12-15T12:00:00Z'),
-  ('00000000-0000-4000-8000-000000000402', 'Próximamente · Convocatoria Oficial Torneos Fearless BO3 y BO5', 'Pronto anunciaremos la primera fecha oficial 1v1 a 5v5. Crea tu cuenta aquí con tu Riot ID y únete al grupo de WhatsApp y Discord para recibir el aviso apenas abramos inscripciones.', 'torneo', 'Nesdry · Creadora & Líder', false, '2026-12-14T18:00:00Z')
-on conflict (id) do nothing;
-
-insert into public.community_giveaways (id, title, prize, description, ends_at, requirements, status, entries, winner, created_at) values
-  (
-    '00000000-0000-4000-8000-000000000501',
-    'Sorteo Inaugural Familia Viper · Cupo Gratis + Aspecto',
-    '1 Cupo Gratis en Copa 1v1/2v2 + 1 Aspecto Misterioso Wild Rift',
-    'Para celebrar la apertura de nuestra cuenta exclusiva para jugadores de The OG Nexus Vipers, sortearemos este premio entre quienes se inscriban desde su perfil.',
-    'Domingo 22:00 hrs (Chile)',
-    'Tener tu Riot ID vinculado aquí y pertenecer al Discord o WhatsApp de la comunidad.',
-    'open',
-    '[]'::jsonb,
-    null,
-    '2026-12-15T12:30:00Z'
-  )
-on conflict (id) do nothing;
-
--- 6. Votos iniciales de campeones
-insert into public.champion_votes (champion_name, votes) values
-  ('Yasuo', 19),
-  ('Jinx', 16),
-  ('Akali', 15),
-  ('Ahri', 14),
-  ('Zed', 13),
-  ('Lux', 12),
-  ('LeeSin', 11),
-  ('Thresh', 9)
-on conflict (champion_name) do nothing;

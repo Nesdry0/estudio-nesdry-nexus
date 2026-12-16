@@ -16,16 +16,27 @@ interface AdminTokenPayload extends AdminSession {
   exp: number;
 }
 
+/**
+ * Las claves reales SIEMPRE vienen de variables de entorno (Vercel / .env.local).
+ * Solo en desarrollo local (npm run dev) existe una clave de respaldo para poder probar.
+ * En producción, si falta la variable, ese perfil queda BLOQUEADO (no hay clave por defecto).
+ */
+function envPassword(name: string, devFallback: string): string {
+  const value = process.env[name]?.trim();
+  if (value) return value;
+  return process.env.NODE_ENV === "production" ? "" : devFallback;
+}
+
 export function getOwnerPassword(): string {
-  return process.env.ADMIN_PASSWORD?.trim() || "nexus-admin-2026";
+  return envPassword("ADMIN_PASSWORD", "nexus-admin-2026");
 }
 
 export function getPaoloPassword(): string {
-  return process.env.PAOLO_ADMIN_PASSWORD?.trim() || "paolo-vipers-2026";
+  return envPassword("PAOLO_ADMIN_PASSWORD", "paolo-vipers-2026");
 }
 
 export function getStiwardPassword(): string {
-  return process.env.STIWARD_ADMIN_PASSWORD?.trim() || "stiward-vipers-2026";
+  return envPassword("STIWARD_ADMIN_PASSWORD", "stiward-vipers-2026");
 }
 
 function getSigningSecret(): string {
@@ -35,6 +46,7 @@ function getSigningSecret(): string {
 }
 
 function timingSafeCompare(candidate: string, expected: string): boolean {
+  if (!expected) return false;
   const a = Buffer.from(candidate);
   const b = Buffer.from(expected);
   if (a.length !== b.length) return false;

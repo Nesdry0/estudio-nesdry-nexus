@@ -13,7 +13,8 @@ export default function Footer({
   initialSettings: SiteSettings;
 }) {
   const pathname = usePathname();
-  const isNexus = pathname.startsWith("/wild-rift");
+  const isAdmin = pathname.startsWith("/admin");
+  const isNexus = pathname.startsWith("/wild-rift") || pathname.startsWith("/cuenta");
   const isCoaching = pathname.startsWith("/coaching");
   const [settings, setSettings] = useState<SiteSettings>(initialSettings);
 
@@ -31,6 +32,10 @@ export default function Footer({
       active = false;
     };
   }, [pathname]);
+
+  if (isAdmin) {
+    return null;
+  }
 
   if (isNexus) {
     return (

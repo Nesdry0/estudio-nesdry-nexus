@@ -3,6 +3,7 @@ import AdminDashboardClient from "@/components/AdminDashboardClient";
 import { getAdminSession } from "@/lib/admin-auth";
 import {
   getBackgroundVideos,
+  getChampionVotes,
   getCommunityGiveaways,
   getCommunityPosts,
   getCvItems,
@@ -41,6 +42,7 @@ export default async function AdminPage() {
       posts,
       giveaways,
       players,
+      championVotes,
     ] = await Promise.all([
       getSettings(),
       getTournaments(),
@@ -54,6 +56,7 @@ export default async function AdminPage() {
       getCommunityPosts(),
       getCommunityGiveaways(),
       getRegisteredPlayers(true),
+      getChampionVotes(),
     ]);
 
     return (
@@ -71,6 +74,7 @@ export default async function AdminPage() {
         initialPosts={posts}
         initialGiveaways={giveaways}
         initialPlayers={players}
+        initialChampionVotes={championVotes}
       />
     );
   }
@@ -85,6 +89,7 @@ export default async function AdminPage() {
     posts,
     giveaways,
     players,
+    championVotes,
   ] = await Promise.all([
     getPublicSettings(),
     getTournaments(),
@@ -95,6 +100,7 @@ export default async function AdminPage() {
     getCommunityPosts(),
     getCommunityGiveaways(),
     getRegisteredPlayers(false),
+    getChampionVotes(),
   ]);
 
   const sanitizedSettings = {
@@ -125,6 +131,7 @@ export default async function AdminPage() {
       initialPosts={posts}
       initialGiveaways={giveaways}
       initialPlayers={players}
+      initialChampionVotes={championVotes}
     />
   );
 }

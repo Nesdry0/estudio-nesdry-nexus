@@ -1204,13 +1204,33 @@ export default function WildRiftClient({
               </a>
             </div>
 
-            <InteractiveCarousel
-              darkVariant
-              autoPlay
-              label="Carrusel de jugadas de la comunidad"
-            >
-              {highlightCards}
-            </InteractiveCarousel>
+            {highlightCards.length > 0 ? (
+              <InteractiveCarousel
+                darkVariant
+                autoPlay
+                label="Carrusel de jugadas de la comunidad"
+              >
+                {highlightCards}
+              </InteractiveCarousel>
+            ) : (
+              <div className={`rounded-2xl p-6 text-center ${surfaceClass}`}>
+                <p className="text-sm font-bold">
+                  Aún no hay jugadas destacadas publicadas aquí.
+                </p>
+                <p className="mt-1 text-xs opacity-75">
+                  Mira todos nuestros clips oficiales directamente en{" "}
+                  <a
+                    href={settings.community_tiktok_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-cyan-600 underline dark:text-cyan-300"
+                  >
+                    @vipersnxs en TikTok
+                  </a>{" "}
+                  o comparte tu replay en Discord.
+                </p>
+              </div>
+            )}
 
             <div className={`flex flex-col gap-4 rounded-2xl p-6 sm:flex-row sm:items-center sm:justify-between ${subSurfaceClass}`}>
               <div>

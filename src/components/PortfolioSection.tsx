@@ -158,9 +158,15 @@ export default function PortfolioSection({
       </div>
 
       <div className="mt-6">
-        <InteractiveCarousel label="Carrusel de portafolio">
-          {cards}
-        </InteractiveCarousel>
+        {cards.length > 0 ? (
+          <InteractiveCarousel label="Carrusel de portafolio">
+            {cards}
+          </InteractiveCarousel>
+        ) : (
+          <div className="rounded-3xl border border-[#43389C]/15 bg-white/80 p-8 text-center text-sm text-[#141224]/70 dark:border-indigo-500/20 dark:bg-[#110F24]/80 dark:text-slate-300">
+            Próximamente nuevos proyectos publicados en esta categoría.
+          </div>
+        )}
       </div>
 
       {activeFigmaModal && (

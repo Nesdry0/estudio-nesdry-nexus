@@ -155,10 +155,8 @@ export const DEFAULT_DATABASE: StoreDatabase = {
     linkedin_url:
       "https://www.linkedin.com/in/nesdry-osorio-ojeda-980374185/",
     contact_email: "Nesdry12@gmail.com",
-    chile_bank_info:
-      "Transferencia en CLP · Configura tus datos bancarios privados en el Panel Admin (solo visibles en el Paso 2 privado tras pre-inscripción).",
-    astropay_info:
-      "AstroPay Internacional en USD · Configura tu usuario/ID privado en el Panel Admin (solo visible en el Paso 2 privado tras pre-inscripción).",
+    chile_bank_info: "",
+    astropay_info: "",
     founders_story:
       "Creé The OG Nexus Vipers con un sueño claro: construir un espacio sano en Chile donde nadie juegue solo ni aguante toxicidad. Más que una comunidad somos una familia. Este proyecto nació junto a dos grandes amigos —nuestros administradores y moderadores— que me apoyaron desde el primer día y siguen sosteniendo esta casa con pasión y lealtad.",
     leader_name: "Nesdry · Creadora & Líder",
@@ -171,32 +169,7 @@ export const DEFAULT_DATABASE: StoreDatabase = {
   },
   tournaments: [],
   registrations: [],
-  highlights: [
-    {
-      id: "clip-1",
-      title: "Pentakill en ranked de la comunidad",
-      player_handle: "@vipersnxs",
-      tiktok_url: "https://www.tiktok.com/@vipersnxs",
-      tournament_label: "Jugada de la Comunidad",
-      created_at: "2026-12-09T12:00:00.000Z",
-    },
-    {
-      id: "clip-2",
-      title: "Outplay 1v1 al límite en Mid",
-      player_handle: "@vipersnxs",
-      tiktok_url: "https://www.tiktok.com/@vipersnxs",
-      tournament_label: "Jugada de la Comunidad",
-      created_at: "2026-12-10T12:00:00.000Z",
-    },
-    {
-      id: "clip-3",
-      title: "Robo de Barón decisivo de la familia Viper",
-      player_handle: "@vipersnxs",
-      tiktok_url: "https://www.tiktok.com/@vipersnxs",
-      tournament_label: "Highlight @vipersnxs",
-      created_at: "2026-12-11T12:00:00.000Z",
-    },
-  ],
+  highlights: [],
   background_videos: [],
   portfolio_items: [
     {
@@ -258,54 +231,9 @@ export const DEFAULT_DATABASE: StoreDatabase = {
     },
   ],
   users: [],
-  community_posts: [
-    {
-      id: "post-bienvenida-originals",
-      title: "¡Bienvenidos al Portal Oficial de Jugadores Nexus Vipers!",
-      content:
-        "Aquí Nesdry, Paolo y Stiward compartiremos los anuncios oficiales, cambios de horarios, sorteos de aspectos/cupos gratis y novedades de nuestra familia en Chile.",
-      category: "familia",
-      author: "Nesdry, Paolo & Stiward",
-      pinned: true,
-      created_at: "2026-12-15T12:00:00.000Z",
-    },
-    {
-      id: "post-apertura-torneos",
-      title: "Próximamente · Convocatoria Oficial Torneos Fearless BO3 y BO5",
-      content:
-        "Pronto anunciaremos la primera fecha oficial 1v1 a 5v5. Crea tu cuenta aquí con tu Riot ID y únete al grupo de WhatsApp y Discord para recibir el aviso apenas abramos inscripciones.",
-      category: "torneo",
-      author: "Nesdry · Creadora & Líder",
-      pinned: false,
-      created_at: "2026-12-14T18:00:00.000Z",
-    },
-  ],
-  community_giveaways: [
-    {
-      id: "giveaway-inaugural-viper",
-      title: "Sorteo Inaugural Familia Viper · Cupo Gratis + Aspecto",
-      prize: "1 Cupo Gratis en Copa 1v1/2v2 + 1 Aspecto Misterioso Wild Rift",
-      description:
-        "Para celebrar la apertura de nuestra cuenta exclusiva para jugadores de The OG Nexus Vipers, sortearemos este premio entre quienes se inscriban desde su perfil.",
-      ends_at: "Domingo 22:00 hrs (Chile)",
-      requirements:
-        "Tener tu Riot ID vinculado aquí y pertenecer al Discord o WhatsApp de la comunidad.",
-      status: "open",
-      entries: [],
-      winner: null,
-      created_at: "2026-12-15T12:30:00.000Z",
-    },
-  ],
-  champion_votes: {
-    Yasuo: 19,
-    Jinx: 16,
-    Akali: 15,
-    Ahri: 14,
-    Zed: 13,
-    Lux: 12,
-    LeeSin: 11,
-    Thresh: 9,
-  },
+  community_posts: [],
+  community_giveaways: [],
+  champion_votes: {},
   quotes: [],
   tickets: [],
   cv_items: [

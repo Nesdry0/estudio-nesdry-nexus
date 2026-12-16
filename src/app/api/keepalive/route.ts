@@ -1,16 +1,22 @@
 import { NextResponse } from "next/server";
-import { getSettings } from "@/lib/store";
+import { getDatabaseStatus } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await getSettings();
-    return NextResponse.json({
-      ok: true,
-      service: "estudio-nexus-keepalive",
-      timestamp: new Date().toISOString(),
-    });
+    const db = await getDatabaseStatus();
+    return NextResponse.json(
+      {
+        ok: db.connected,
+        database: db.database,
+        connected: db.connected,
+        ...(db.error ? { error: db.error } : {}),
+        service: "estudio-nexus-keepalive",
+        timestamp: new Date().toISOString(),
+      },
+      { status: db.connected ? 200 : 503 }
+    );
   } catch (err) {
     return NextResponse.json(
       {

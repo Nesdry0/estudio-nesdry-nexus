@@ -7,6 +7,7 @@ import {
   getCommunityGiveaways,
   getUserById,
   joinCommunityGiveaway,
+  updateCommunityGiveaway,
   updateCommunityGiveawayStatus,
   updateUserProfile,
 } from "@/lib/store";
@@ -56,133 +57,217 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  const body = await req.json();
-  const title = String(body.title ?? "").trim();
-  const prize = String(body.prize ?? "").trim();
-  const description = String(body.description ?? "").trim();
-  const ends_at = String(body.ends_at ?? "").trim() || "Por definir";
-  const requirements = String(body.requirements ?? "").trim();
+  try {
+    const body = await req.json();
+    const title = String(body.title ?? "").trim();
+    const prize = String(body.prize ?? "").trim();
+    const description = String(body.description ?? "").trim();
+    const ends_at = String(body.ends_at ?? "").trim() || "Por definir";
+    const requirements = String(body.requirements ?? "").trim();
 
-  if (!title || !prize || !description) {
+    if (!title || !prize || !description) {
+      return NextResponse.json(
+        { error: "Título, premio y descripción son obligatorios" },
+        { status: 400 }
+      );
+    }
+
+    const giveaway = await createCommunityGiveaway({
+      title: title.slice(0, 140),
+      prize: prize.slice(0, 180),
+      description: description.slice(0, 1200),
+      ends_at: ends_at.slice(0, 80),
+      requirements: requirements.slice(0, 300),
+    });
+
+    return NextResponse.json({ giveaway }, { status: 201 });
+  } catch (err) {
     return NextResponse.json(
-      { error: "Título, premio y descripción son obligatorios" },
-      { status: 400 }
+      { error: err instanceof Error ? err.message : "Error creando sorteo" },
+      { status: 500 }
     );
   }
-
-  const giveaway = await createCommunityGiveaway({
-    title: title.slice(0, 140),
-    prize: prize.slice(0, 180),
-    description: description.slice(0, 1200),
-    ends_at: ends_at.slice(0, 80),
-    requirements: requirements.slice(0, 300),
-  });
-
-  return NextResponse.json({ giveaway }, { status: 201 });
 }
 
 export async function PATCH(req: Request) {
-  const body = await req.json();
-  const action = String(body.action ?? "");
-  const id = String(body.id ?? "").trim();
+  try {
+    const body = await req.json();
+    const action = String(body.action ?? "");
+    const id = String(body.id ?? "").trim();
 
-  if (!id) {
-    return NextResponse.json({ error: "Falta id del sorteo" }, { status: 400 });
-  }
-
-  if (action === "join") {
-    const session = await getAuthenticatedUserSession();
-    if (!session) {
-      return NextResponse.json(
-        { error: "Inicia sesión con tu cuenta de jugador para participar" },
-        { status: 401 }
-      );
+    if (!id) {
+      return NextResponse.json({ error: "Falta id del sorteo" }, { status: 400 });
     }
 
-    const user = await getUserById(session.userId);
-    if (!user) {
-      return NextResponse.json(
-        { error: "Usuario no encontrado" },
-        { status: 404 }
-      );
-    }
+    if (action === "join") {
+      const session = await getAuthenticatedUserSession();
+      if (!session) {
+        return NextResponse.json(
+          { error: "Inicia sesión con tu cuenta de jugador para participar" },
+          { status: 401 }
+        );
+      }
 
-    const incomingRiotId = String(body.riot_id ?? "").trim();
-    const incomingDiscord = String(body.discord ?? "").trim();
-    const riotId = incomingRiotId || (user.riot_id || "").trim();
-    const discord = incomingDiscord || (user.discord || "").trim();
+      const user = await getUserById(session.userId);
+      if (!user) {
+        return NextResponse.json(
+          { error: "Usuario no encontrado" },
+          { status: 404 }
+        );
+      }
 
-    if (!riotId || !riotId.includes("#")) {
-      return NextResponse.json(
-        {
-          error:
-            "Necesitas un Riot ID válido (ej. Jugador#LAS) para participar en los sorteos.",
-        },
-        { status: 400 }
-      );
-    }
+      const incomingRiotId = String(body.riot_id ?? "").trim();
+      const incomingDiscord = String(body.discord ?? "").trim();
+      const riotId = incomingRiotId || (user.riot_id || "").trim();
+      const discord = incomingDiscord || (user.discord || "").trim();
 
-    if (
-      (incomingRiotId && incomingRiotId !== user.riot_id) ||
-      (incomingDiscord && incomingDiscord !== user.discord)
-    ) {
-      await updateUserProfile(user.id, {
+      if (!riotId || !riotId.includes("#")) {
+        return NextResponse.json(
+          {
+            error:
+              "Necesitas un Riot ID válido (ej. Jugador#LAS) para participar en los sorteos.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (
+        (incomingRiotId && incomingRiotId !== user.riot_id) ||
+        (incomingDiscord && incomingDiscord !== user.discord)
+      ) {
+        await updateUserProfile(user.id, {
+          riot_id: riotId,
+          discord,
+        });
+      }
+
+      const { giveaway, alreadyJoined } = await joinCommunityGiveaway(id, {
+        user_id: user.id,
+        user_name: user.name,
         riot_id: riotId,
         discord,
+        joined_at: new Date().toISOString(),
+      });
+
+      if (!giveaway) {
+        return NextResponse.json(
+          { error: "Este sorteo no existe o ya cerró inscripciones" },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        ok: true,
+        joined: true,
+        alreadyJoined,
+        entries_count: giveaway.entries.length,
       });
     }
 
-    const { giveaway, alreadyJoined } = await joinCommunityGiveaway(id, {
-      user_id: user.id,
-      user_name: user.name,
-      riot_id: riotId,
-      discord,
-      joined_at: new Date().toISOString(),
-    });
-
-    if (!giveaway) {
-      return NextResponse.json(
-        { error: "Este sorteo no existe o ya cerró inscripciones" },
-        { status: 400 }
-      );
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    return NextResponse.json({
-      ok: true,
-      joined: true,
-      alreadyJoined,
-      entries_count: giveaway.entries.length,
-    });
-  }
-
-  if (!(await isAdminAuthenticated())) {
-    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-  }
-
-  if (action === "draw") {
-    const giveaway = await drawCommunityGiveawayWinner(id);
-    if (!giveaway) {
-      return NextResponse.json(
-        { error: "Necesitas al menos 1 participante para sortear" },
-        { status: 400 }
-      );
+    if (action === "draw") {
+      const giveaway = await drawCommunityGiveawayWinner(id);
+      if (!giveaway) {
+        return NextResponse.json(
+          { error: "Necesitas al menos 1 participante para sortear" },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ giveaway, winner: giveaway.winner });
     }
-    return NextResponse.json({ giveaway, winner: giveaway.winner });
-  }
 
-  if (action === "status") {
-    const status = body.status === "closed" ? "closed" : "open";
-    const giveaway = await updateCommunityGiveawayStatus(id, status);
-    if (!giveaway) {
-      return NextResponse.json(
-        { error: "Sorteo no encontrado" },
-        { status: 404 }
-      );
+    if (action === "status") {
+      const status = body.status === "closed" ? "closed" : "open";
+      const giveaway = await updateCommunityGiveawayStatus(id, status);
+      if (!giveaway) {
+        return NextResponse.json(
+          { error: "Sorteo no encontrado" },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({ giveaway });
     }
-    return NextResponse.json({ giveaway });
-  }
 
-  return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
+    if (action === "edit") {
+      const title = String(body.title ?? "").trim();
+      const prize = String(body.prize ?? "").trim();
+      const description = String(body.description ?? "").trim();
+      if (!title || !prize || !description) {
+        return NextResponse.json(
+          { error: "Título, premio y descripción son obligatorios" },
+          { status: 400 }
+        );
+      }
+      const giveaway = await updateCommunityGiveaway(id, {
+        title: title.slice(0, 140),
+        prize: prize.slice(0, 180),
+        description: description.slice(0, 1200),
+        ends_at: (String(body.ends_at ?? "").trim() || "Por definir").slice(0, 80),
+        requirements: String(body.requirements ?? "").trim().slice(0, 300),
+      });
+      if (!giveaway) {
+        return NextResponse.json(
+          { error: "Sorteo no encontrado" },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({ giveaway });
+    }
+
+    if (action === "clear_winner") {
+      const giveaway = await updateCommunityGiveaway(id, {
+        winner: null,
+        ...(body.reopen !== false ? { status: "open" } : {}),
+      });
+      if (!giveaway) {
+        return NextResponse.json(
+          { error: "Sorteo no encontrado" },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({ giveaway });
+    }
+
+    if (action === "remove_entry") {
+      const entryUserId = String(body.entry_user_id ?? "").trim();
+      if (!entryUserId) {
+        return NextResponse.json(
+          { error: "Falta entry_user_id" },
+          { status: 400 }
+        );
+      }
+      const all = await getCommunityGiveaways();
+      const target = all.find((g) => g.id === id);
+      if (!target) {
+        return NextResponse.json(
+          { error: "Sorteo no encontrado" },
+          { status: 404 }
+        );
+      }
+      const nextEntries = target.entries.filter(
+        (e) => e.user_id !== entryUserId
+      );
+      const giveaway = await updateCommunityGiveaway(id, {
+        entries: nextEntries,
+      });
+      return NextResponse.json({ giveaway });
+    }
+
+    return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Error procesando actualización del sorteo",
+      },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(req: Request) {
@@ -195,6 +280,21 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "Falta id" }, { status: 400 });
   }
 
-  await deleteCommunityGiveaway(id);
-  return NextResponse.json({ ok: true });
+  try {
+
+    await deleteCommunityGiveaway(id);
+
+    return NextResponse.json({ ok: true });
+
+  } catch (err) {
+
+    return NextResponse.json(
+
+      { error: err instanceof Error ? err.message : "No se pudo eliminar" },
+
+      { status: 500 }
+
+    );
+
+  }
 }

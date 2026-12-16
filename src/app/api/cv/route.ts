@@ -63,6 +63,13 @@ export async function DELETE(req: Request) {
   if (!id) {
     return NextResponse.json({ error: "Falta id" }, { status: 400 });
   }
-  await deleteCvItem(id);
-  return NextResponse.json({ ok: true });
+  try {
+    await deleteCvItem(id);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "No se pudo eliminar" },
+      { status: 500 }
+    );
+  }
 }

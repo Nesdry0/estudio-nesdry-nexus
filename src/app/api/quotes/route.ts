@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { isOwnerAuthenticated } from "@/lib/admin-auth";
 import { sendConfirmationEmail, sendDiscordWebhook } from "@/lib/notifications";
-import { createQuote, getQuotes, updateQuoteStatus } from "@/lib/store";
+import {
+  createQuote,
+  deleteQuote,
+  getQuotes,
+  updateQuoteStatus,
+} from "@/lib/store";
 
 export async function GET() {
   if (!(await isOwnerAuthenticated())) {
@@ -88,7 +93,39 @@ export async function PATCH(req: Request) {
       { status: 403 }
     );
   }
-  const body = await req.json();
-  const quote = await updateQuoteStatus(body.id, body.status);
-  return NextResponse.json({ quote });
+  try {
+    const body = await req.json();
+    const quote = await updateQuoteStatus(body.id, body.status);
+    return NextResponse.json({ quote });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error ? err.message : "No se pudo actualizar cotización",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: Request) {
+  if (!(await isOwnerAuthenticated())) {
+    return NextResponse.json(
+      { error: "Acceso exclusivo de Nesdry" },
+      { status: 403 }
+    );
+  }
+  const id = new URL(req.url).searchParams.get("id")?.trim();
+  if (!id) {
+    return NextResponse.json({ error: "Falta id" }, { status: 400 });
+  }
+  try {
+    await deleteQuote(id);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "No se pudo eliminar" },
+      { status: 500 }
+    );
+  }
 }

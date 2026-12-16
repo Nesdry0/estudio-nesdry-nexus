@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getChampionVotes, voteChampion } from "@/lib/store";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { getChampionVotes, resetChampionVotes, voteChampion } from "@/lib/store";
 
 export async function GET() {
   const votes = await getChampionVotes();
@@ -17,5 +18,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ votes });
   } catch {
     return NextResponse.json({ error: "Error registrando voto" }, { status: 400 });
+  }
+}
+
+export async function DELETE() {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+  try {
+    await resetChampionVotes();
+    return NextResponse.json({ ok: true, votes: {} });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "No se pudieron reiniciar los votos" },
+      { status: 500 }
+    );
   }
 }

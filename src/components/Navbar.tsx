@@ -9,7 +9,6 @@ import {
   Leaf,
   Menu,
   Moon,
-  ShieldCheck,
   Sparkles,
   Sun,
   Swords,
@@ -23,7 +22,8 @@ import { useTheme } from "./ThemeProvider";
 function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const isNexus = pathname.startsWith("/wild-rift");
+  const isAdmin = pathname.startsWith("/admin");
+  const isNexus = pathname.startsWith("/wild-rift") || pathname.startsWith("/cuenta");
   const isCoaching = pathname.startsWith("/coaching");
   const activeWrSpace = searchParams.get("espacio") || "arena";
 
@@ -71,6 +71,10 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
+
+  if (isAdmin) {
+    return null;
+  }
 
   const wildRiftLinks = [
     { href: "/wild-rift?espacio=arena", key: "arena", label: "Arena" },
@@ -120,15 +124,19 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
       active: pathname.startsWith("/sobre-mi"),
       icon: <User className="h-4 w-4" />,
     },
-    {
-      href: "/cuenta",
-      label: loggedUser
-        ? `Mi Cuenta (${loggedUser.name})`
-        : "Cuenta Jugadores · Sorteos",
-      desc: "Publicaciones, sorteos exclusivos y mis torneos",
-      active: pathname.startsWith("/cuenta"),
-      icon: <User className="h-4 w-4 text-emerald-400" />,
-    },
+    ...(isNexus
+      ? [
+          {
+            href: "/cuenta",
+            label: loggedUser
+              ? `Mi Cuenta (${loggedUser.name})`
+              : "Cuenta Jugadores · Sorteos",
+            desc: "Publicaciones, sorteos exclusivos y mis torneos",
+            active: pathname.startsWith("/cuenta"),
+            icon: <User className="h-4 w-4 text-emerald-400" />,
+          },
+        ]
+      : []),
     ...(settings.coaching_enabled
       ? [
           {
@@ -140,13 +148,6 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
           },
         ]
       : []),
-    {
-      href: "/admin",
-      label: "Panel Admin",
-      desc: "Gestión privada de toda tu web",
-      active: pathname.startsWith("/admin"),
-      icon: <ShieldCheck className="h-4 w-4" />,
-    },
   ];
 
   return (
@@ -243,21 +244,19 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
                 );
               })}
 
-          <Link
-            href="/cuenta"
-            className={`ml-1 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-              pathname.startsWith("/cuenta")
-                ? "bg-indigo-600 text-white border-indigo-500"
-                : isNexus
-                  ? "border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
-                  : isCoaching
-                    ? "border-[#8C6239]/30 text-[#6F4C2B] hover:bg-[#EFE4D4] dark:border-[#C8AD8D]/30 dark:text-[#E7C9A9] dark:hover:bg-white/5"
-                    : "border-[#43389C]/25 text-[#43389C] hover:bg-[#EEF0FF] dark:border-indigo-400/35 dark:text-indigo-300 dark:hover:bg-white/5"
-            }`}
-          >
-            <User className="h-3.5 w-3.5" />
-            {loggedUser ? loggedUser.name.split(" ")[0] : "Ingresar"}
-          </Link>
+          {isNexus && (
+            <Link
+              href="/cuenta"
+              className={`ml-1 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                pathname.startsWith("/cuenta")
+                  ? "bg-emerald-500 text-slate-950 border-emerald-400"
+                  : "border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+              }`}
+            >
+              <User className="h-3.5 w-3.5" />
+              {loggedUser ? loggedUser.name.split(" ")[0] : "Ingresar"}
+            </Link>
+          )}
 
           {/* Selector explícito para cambiar de mundo */}
           <div ref={dropdownRef} className="relative ml-1">
@@ -349,6 +348,19 @@ function NavbarContent({ initialSettings }: { initialSettings: SiteSettings }) {
 
         {/* Controles móvil / tablet */}
         <div className="flex items-center gap-2 lg:hidden">
+          {isNexus && (
+            <Link
+              href="/cuenta"
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-bold ${
+                pathname.startsWith("/cuenta")
+                  ? "border-emerald-400 bg-emerald-500 text-slate-950"
+                  : "border-emerald-500/35 text-emerald-700 dark:text-emerald-300"
+              }`}
+            >
+              <User className="h-3.5 w-3.5" />
+              {loggedUser ? loggedUser.name.split(" ")[0] : "Ingresar"}
+            </Link>
+          )}
           <button
             type="button"
             onClick={toggleTheme}

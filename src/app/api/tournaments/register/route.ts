@@ -9,7 +9,7 @@ import {
   getTournaments,
   updateRegistrationStatus,
 } from "@/lib/store";
-import { PaymentMethod, TournamentPlayer } from "@/lib/types";
+import { PaymentMethod, RegistrationStatus, TournamentPlayer } from "@/lib/types";
 
 export async function GET() {
   if (!(await isAdminAuthenticated())) {
@@ -38,7 +38,9 @@ export async function POST(req: Request) {
     const players = (body.players as TournamentPlayer[]) || [];
     const substitute = (body.substitute as TournamentPlayer | null) || null;
 
-    if (!tournament_id || !captain_email || !captain_discord || players.length === 0) {
+    const isAdminManual = Boolean(body.manual) && (await isAdminAuthenticated());
+
+    if (!tournament_id || players.length === 0 || (!isAdminManual && (!captain_email || !captain_discord))) {
       return NextResponse.json(
         { error: "Completa correo, Discord, torneo y todos los Riot ID." },
         { status: 400 }
@@ -54,13 +56,28 @@ export async function POST(req: Request) {
     const registration = await createRegistration({
       tournament_id,
       team_name: team_name || players[0]?.riot_id || "Participante",
-      captain_email,
-      captain_discord,
+      captain_email: captain_email || "manual@nexusvipers.local",
+      captain_discord: captain_discord || "Coordinado en Discord",
       favorite_champion,
       players,
       substitute,
       payment_method,
     });
+
+    if (isAdminManual) {
+      const targetStatus: RegistrationStatus =
+        body.status === "approved" || body.status === "payment_submitted"
+          ? body.status
+          : "approved";
+      const updated = await updateRegistrationStatus(registration.id, targetStatus);
+      return NextResponse.json(
+        {
+          registration: updated ?? { ...registration, status: targetStatus },
+          payment_url: `/wild-rift/pago/${registration.payment_token}`,
+        },
+        { status: 201 }
+      );
+    }
 
     const origin =
       req.headers.get("origin") ||
@@ -148,24 +165,57 @@ export async function PATCH(req: Request) {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  const body = await req.json();
-  const updated = await updateRegistrationStatus(body.id, body.status);
+  try {
+    const body = await req.json();
+    const id = String(body.id ?? "").trim();
+    const status = String(body.status ?? "") as RegistrationStatus;
+    const allowed: RegistrationStatus[] = [
+      "pre_registered",
+      "payment_submitted",
+      "approved",
+      "rejected",
+    ];
+    if (!id || !allowed.includes(status)) {
+      return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+    }
+    const updated = await updateRegistrationStatus(id, status);
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Inscripción no encontrada" },
+        { status: 404 }
+      );
+    }
 
-  if (updated && body.status === "approved") {
-    await sendConfirmationEmail({
-      to: updated.captain_email,
-      subject: "¡Pago aprobado y cupo oficial confirmado! · The OG Nexus Vipers",
-      html: `
+    if (
+      status === "approved" &&
+      updated.captain_email.includes("@") &&
+      !updated.captain_email.endsWith(".local")
+    ) {
+      await sendConfirmationEmail({
+        to: updated.captain_email,
+        subject: "¡Pago aprobado y cupo oficial confirmado! · The OG Nexus Vipers",
+        html: `
         <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:24px;background:#0D131D;color:#F8FAFC;border-radius:16px;">
           <h2 style="color:#10B981;">¡Cupo confirmado en The OG Nexus Vipers!</h2>
           <p>Aprobamos tu comprobante para <strong>${updated.team_name}</strong>.</p>
           <p>Conéctate en nuestro Discord 15 minutos antes del inicio para el check-in oficial.</p>
         </div>
       `,
-    });
-  }
+      });
+    }
 
-  return NextResponse.json({ registration: updated });
+    return NextResponse.json({ registration: updated });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Error actualizando inscripción",
+      },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(req: Request) {
@@ -177,6 +227,13 @@ export async function DELETE(req: Request) {
   if (!id) {
     return NextResponse.json({ error: "Falta id" }, { status: 400 });
   }
-  await deleteRegistration(id);
-  return NextResponse.json({ ok: true });
+  try {
+    await deleteRegistration(id);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "No se pudo eliminar" },
+      { status: 500 }
+    );
+  }
 }

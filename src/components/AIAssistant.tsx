@@ -18,7 +18,8 @@ interface ChatMessage {
 
 export default function AIAssistant() {
   const pathname = usePathname();
-  const isNexus = pathname.startsWith("/wild-rift");
+  const isAdmin = pathname.startsWith("/admin");
+  const isNexus = pathname.startsWith("/wild-rift") || pathname.startsWith("/cuenta");
   const isCoaching = pathname.startsWith("/coaching");
   const pageContext = isNexus
     ? "wild-rift"
@@ -134,6 +135,10 @@ export default function AIAssistant() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (isAdmin) {
+    return null;
   }
 
   return (

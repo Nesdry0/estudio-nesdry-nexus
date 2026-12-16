@@ -44,9 +44,43 @@ export async function PATCH(req: Request) {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  const body = await req.json();
-  const tournament = await updateTournament(body.id, body);
-  return NextResponse.json({ tournament });
+  try {
+    const body = await req.json();
+    const id = String(body.id ?? "").trim();
+    if (!id) {
+      return NextResponse.json({ error: "Falta id" }, { status: 400 });
+    }
+    const patch: Record<string, unknown> = {};
+    if (body.title !== undefined) patch.title = String(body.title).trim();
+    if (body.mode !== undefined) patch.mode = body.mode;
+    if (body.format_badge !== undefined)
+      patch.format_badge = String(body.format_badge).trim();
+    if (body.event_date !== undefined)
+      patch.event_date = String(body.event_date).trim();
+    if (body.max_slots !== undefined) patch.max_slots = Number(body.max_slots);
+    if (body.fee_clp !== undefined) patch.fee_clp = Number(body.fee_clp);
+    if (body.fee_usd !== undefined) patch.fee_usd = Number(body.fee_usd);
+    if (body.prize_pool !== undefined)
+      patch.prize_pool = String(body.prize_pool).trim();
+    if (body.rules !== undefined) patch.rules = String(body.rules).trim();
+    if (body.challonge_url !== undefined)
+      patch.challonge_url = String(body.challonge_url).trim();
+    if (body.status !== undefined) patch.status = body.status;
+
+    const tournament = await updateTournament(id, patch);
+    if (!tournament) {
+      return NextResponse.json(
+        { error: "Torneo no encontrado" },
+        { status: 404 }
+      );
+    }
+    return NextResponse.json({ tournament });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Error actualizando torneo" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(req: Request) {
@@ -58,6 +92,13 @@ export async function DELETE(req: Request) {
   if (!id) {
     return NextResponse.json({ error: "Falta id" }, { status: 400 });
   }
-  await deleteTournament(id);
-  return NextResponse.json({ ok: true });
+  try {
+    await deleteTournament(id);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "No se pudo eliminar" },
+      { status: 500 }
+    );
+  }
 }
