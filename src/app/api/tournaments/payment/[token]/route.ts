@@ -30,6 +30,11 @@ export async function GET(
     (t) => t.id === registration.tournament_id
   );
 
+  const isAuthorized =
+    Boolean(registration.payment_authorized) ||
+    registration.status === "payment_submitted" ||
+    registration.status === "approved";
+
   return NextResponse.json({
     registration: {
       id: registration.id,
@@ -42,10 +47,11 @@ export async function GET(
       payment_method: registration.payment_method,
       status: registration.status,
       proof_url: registration.proof_url,
+      payment_authorized: isAuthorized,
     },
     private_payment_info: {
-      chile_bank_info: settings.chile_bank_info,
-      astropay_info: settings.astropay_info,
+      chile_bank_info: isAuthorized ? settings.chile_bank_info : "",
+      astropay_info: isAuthorized ? settings.astropay_info : "",
     },
   });
 }
@@ -61,6 +67,16 @@ export async function POST(
       return NextResponse.json(
         { error: "Token de inscripción inválido." },
         { status: 404 }
+      );
+    }
+
+    if (!existing.payment_authorized && existing.status === "pre_registered") {
+      return NextResponse.json(
+        {
+          error:
+            "Tu pre-inscripción aún está pendiente de autorización por el staff. Apenas te autoricen recibirás el correo con los datos de pago.",
+        },
+        { status: 403 }
       );
     }
 
@@ -90,7 +106,7 @@ export async function POST(
     if (updated) {
       await Promise.allSettled([
         sendDiscordWebhook(
-          "Paso 2 · Comprobante de Pago Recibido",
+          "Paso 3 · Comprobante de Pago Recibido (Por chequear)",
           `Equipo/Jugador: ${updated.team_name}`,
           [
             {
@@ -102,6 +118,11 @@ export async function POST(
               inline: true,
             },
             { name: "Discord", value: updated.captain_discord, inline: true },
+            {
+              name: "Teléfono / WhatsApp",
+              value: updated.captain_phone || "No informado",
+              inline: true,
+            },
           ],
           0x10b981
         ),
@@ -110,8 +131,8 @@ export async function POST(
           subject: "Recibimos tu comprobante · En validación final",
           html: `
             <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:24px;background:#0D131D;color:#F8FAFC;border-radius:16px;">
-              <h2 style="color:#10B981;">¡Comprobante recibido (Paso 2 completado)!</h2>
-              <p>Estamos validando el pago de <strong>${updated.team_name}</strong>. Apenas sea aprobado en nuestro panel recibirás la confirmación final de tu cupo.</p>
+              <h2 style="color:#10B981;">¡Comprobante recibido!</h2>
+              <p>Estamos chequeando la transferencia de <strong>${updated.team_name}</strong>. Apenas la verifiquemos recibirás tu correo oficial de inscripción confirmada.</p>
             </div>
           `,
         }),

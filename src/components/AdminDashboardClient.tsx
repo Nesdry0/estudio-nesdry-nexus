@@ -24,12 +24,14 @@ import {
   Mail,
   Megaphone,
   Menu,
+  MessageCircle,
   Moon,
   Pencil,
   Pin,
   Plus,
   RefreshCw,
   Search,
+  Send,
   Settings,
   Shield,
   Sparkles,
@@ -111,7 +113,7 @@ const REG_STATUS_LABELS: Record<
       "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200",
   },
   approved: {
-    label: "Cupo Aprobado",
+    label: "4. Inscrito oficial ✓",
     badgeClass:
       "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200",
   },
@@ -241,9 +243,11 @@ export default function AdminDashboardClient({
   const [mTeamName, setMTeamName] = useState("");
   const [mRiotId, setMRiotId] = useState("");
   const [mDiscord, setMDiscord] = useState("");
+  const [mPhone, setMPhone] = useState("");
   const [mEmail, setMEmail] = useState("");
   const [mPayment, setMPayment] = useState<PaymentMethod>("chile_transfer");
   const [mStatus, setMStatus] = useState<RegistrationStatus>("approved");
+  const [busyRegId, setBusyRegId] = useState<string | null>(null);
 
   // Estados Comunidad (Publicaciones & Sorteos)
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
@@ -542,6 +546,7 @@ export default function AdminDashboardClient({
         tournament_id: targetTourneyId,
         team_name: mTeamName || mRiotId,
         captain_email: mEmail,
+        captain_phone: mPhone,
         captain_discord: mDiscord,
         payment_method: mPayment,
         status: mStatus,
@@ -558,6 +563,7 @@ export default function AdminDashboardClient({
       setMTeamName("");
       setMRiotId("");
       setMDiscord("");
+      setMPhone("");
       setMEmail("");
       setShowManualReg(false);
       flash("Participante agregado manualmente.");
@@ -566,25 +572,69 @@ export default function AdminDashboardClient({
     }
   }
 
+  async function handleAuthorizePayment(id: string) {
+    setBusyRegId(id);
+    try {
+      const res = await fetch("/api/tournaments/register", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action: "authorize_payment" }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRegistrations((prev) =>
+          prev.map((r) => (r.id === id ? { ...r, ...data.registration } : r))
+        );
+        if (data.email_sent) {
+          flash("Pago autorizado · Datos de transferencia enviados por correo.");
+        } else {
+          flash(
+            "⚠️ Pago autorizado, pero no se pudo enviar el correo (revisa Resend). Puedes copiar el enlace privado o escribirle por WhatsApp."
+          );
+        }
+      } else {
+        await flashError(res, "No se pudo autorizar el pago");
+      }
+    } finally {
+      setBusyRegId(null);
+    }
+  }
+
   async function handleRegStatus(id: string, status: RegistrationStatus) {
-    const res = await fetch("/api/tournaments/register", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    });
-    if (res.ok) {
-      setRegistrations((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, status } : r))
-      );
-      flash(
-        status === "approved"
-          ? "Cupo aprobado."
-          : status === "rejected"
-            ? "Inscripción rechazada."
-            : "Estado actualizado."
-      );
-    } else {
-      await flashError(res, "No se pudo actualizar la inscripción");
+    setBusyRegId(id);
+    try {
+      const res = await fetch("/api/tournaments/register", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRegistrations((prev) =>
+          prev.map((r) =>
+            r.id === id ? { ...r, ...(data.registration ?? {}), status } : r
+          )
+        );
+        if (status === "approved") {
+          if (data.email_sent) {
+            flash(
+              "¡Inscripción confirmada! Correo oficial enviado al jugador."
+            );
+          } else {
+            flash(
+              "Cupo aprobado. (No se pudo enviar el correo automático; revisa Resend o avísale por WhatsApp)."
+            );
+          }
+        } else if (status === "rejected") {
+          flash("Inscripción rechazada.");
+        } else {
+          flash("Estado actualizado.");
+        }
+      } else {
+        await flashError(res, "No se pudo actualizar la inscripción");
+      }
+    } finally {
+      setBusyRegId(null);
     }
   }
 
@@ -612,7 +662,7 @@ export default function AdminDashboardClient({
         const playersText = r.players
           .map((p) => `${p.riot_id} (${p.role})`)
           .join(", ");
-        return `• [${r.tournament_title || "Torneo"}] ${r.team_name} | Discord: ${r.captain_discord} | ${playersText}`;
+        return `• [${r.tournament_title || "Torneo"}] ${r.team_name} | Discord: ${r.captain_discord}${r.captain_phone ? ` | Tel: ${r.captain_phone}` : ""} | ${playersText}`;
       })
       .join("\n");
     try {
@@ -1414,7 +1464,7 @@ export default function AdminDashboardClient({
       ...registrations.map((r) => [
         "Inscripción Torneo",
         r.team_name,
-        `${r.captain_email} / ${r.captain_discord}`,
+        `${r.captain_email} / ${r.captain_discord}${r.captain_phone ? ` / ${r.captain_phone}` : ""}`,
         r.tournament_title || r.tournament_id,
         r.payment_method === "chile_transfer"
           ? "Transferencia CLP"
@@ -1521,7 +1571,15 @@ export default function AdminDashboardClient({
     ) {
       return false;
     }
-    if (regFilterStatus !== "all" && r.status !== regFilterStatus) {
+    if (regFilterStatus === "awaiting_auth") {
+      if (!(r.status === "pre_registered" && !r.payment_authorized)) {
+        return false;
+      }
+    } else if (regFilterStatus === "payment_authorized") {
+      if (!(r.status === "pre_registered" && r.payment_authorized)) {
+        return false;
+      }
+    } else if (regFilterStatus !== "all" && r.status !== regFilterStatus) {
       return false;
     }
     const q = regSearch.trim().toLowerCase();
@@ -1530,6 +1588,7 @@ export default function AdminDashboardClient({
       r.team_name.toLowerCase().includes(q) ||
       r.captain_discord.toLowerCase().includes(q) ||
       r.captain_email.toLowerCase().includes(q) ||
+      (r.captain_phone || "").toLowerCase().includes(q) ||
       r.players.some((p) => p.riot_id.toLowerCase().includes(q))
     );
   });
@@ -2432,6 +2491,13 @@ export default function AdminDashboardClient({
                           className={inputClass}
                         />
                         <input
+                          type="tel"
+                          value={mPhone}
+                          onChange={(e) => setMPhone(e.target.value)}
+                          placeholder="Teléfono / WhatsApp (opcional)"
+                          className={inputClass}
+                        />
+                        <input
                           type="email"
                           value={mEmail}
                           onChange={(e) => setMEmail(e.target.value)}
@@ -2477,7 +2543,7 @@ export default function AdminDashboardClient({
                       <input
                         value={regSearch}
                         onChange={(e) => setRegSearch(e.target.value)}
-                        placeholder="Buscar equipo, Riot ID..."
+                        placeholder="Buscar equipo, Riot ID, teléfono..."
                         className={`${inputClass} pl-8`}
                       />
                     </div>
@@ -2499,11 +2565,16 @@ export default function AdminDashboardClient({
                       className={inputClass}
                     >
                       <option value="all">Todos los estados</option>
-                      <option value="pre_registered">Pre-inscrito</option>
-                      <option value="payment_submitted">
-                        Comprobante enviado
+                      <option value="awaiting_auth">
+                        1. Pre-inscrito (Sin autorizar pago)
                       </option>
-                      <option value="approved">Aprobado</option>
+                      <option value="payment_authorized">
+                        2. Pago autorizado (Esperando transferencia)
+                      </option>
+                      <option value="payment_submitted">
+                        3. Comprobante enviado (Por chequear)
+                      </option>
+                      <option value="approved">4. Inscrito oficial</option>
                       <option value="rejected">Rechazado</option>
                     </select>
                   </div>
@@ -2515,9 +2586,43 @@ export default function AdminDashboardClient({
                   ) : (
                     <div className="space-y-3">
                       {filteredRegistrations.map((r) => {
-                        const st =
-                          REG_STATUS_LABELS[r.status] ??
-                          REG_STATUS_LABELS.pre_registered;
+                        const isWaitingAuth =
+                          r.status === "pre_registered" && !r.payment_authorized;
+                        const isAuthPendingProof =
+                          r.status === "pre_registered" &&
+                          Boolean(r.payment_authorized);
+                        const st = isWaitingAuth
+                          ? {
+                              label: "1. Pre-inscrito (Sin autorizar pago)",
+                              badgeClass:
+                                "bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200",
+                            }
+                          : isAuthPendingProof
+                            ? {
+                                label: "2. Pago autorizado (Esperando transferencia)",
+                                badgeClass:
+                                  "bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-200",
+                              }
+                            : r.status === "payment_submitted"
+                              ? {
+                                  label: "3. Comprobante enviado (Chequear pago)",
+                                  badgeClass:
+                                    "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200",
+                                }
+                              : REG_STATUS_LABELS[r.status] ??
+                                REG_STATUS_LABELS.pre_registered;
+
+                        const phoneDigits = (r.captain_phone || "").replace(
+                          /\D/g,
+                          ""
+                        );
+                        const publicPaymentUrl = siteLinks.isExternalCrossSite
+                          ? `${siteLinks.wildRiftUrl}/pago/${r.payment_token}`
+                          : typeof window !== "undefined"
+                            ? `${window.location.origin}/wild-rift/pago/${r.payment_token}`
+                            : `/wild-rift/pago/${r.payment_token}`;
+                        const isBusy = busyRegId === r.id;
+
                         return (
                           <div
                             key={r.id}
@@ -2531,15 +2636,34 @@ export default function AdminDashboardClient({
                                 <span className="font-semibold text-indigo-600 dark:text-indigo-300">
                                   ({r.tournament_title})
                                 </span>
-                                <p className="opacity-75">
-                                  {r.captain_email} · Discord:{" "}
-                                  {r.captain_discord} ·{" "}
-                                  {r.payment_method === "chile_transfer"
-                                    ? "Chile"
-                                    : "AstroPay"}
-                                  {r.favorite_champion
-                                    ? ` · Main: ${r.favorite_champion}`
-                                    : ""}
+                                <p className="opacity-75 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                  <span>{r.captain_email}</span>
+                                  <span>· Discord: {r.captain_discord}</span>
+                                  {r.captain_phone && (
+                                    <span className="inline-flex items-center gap-1">
+                                      · Tel: <strong>{r.captain_phone}</strong>
+                                      {phoneDigits.length >= 7 && (
+                                        <a
+                                          href={`https://wa.me/${phoneDigits}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                                        >
+                                          <MessageCircle className="h-2.5 w-2.5" />
+                                          WhatsApp ↗
+                                        </a>
+                                      )}
+                                    </span>
+                                  )}
+                                  <span>
+                                    ·{" "}
+                                    {r.payment_method === "chile_transfer"
+                                      ? "Chile CLP"
+                                      : "AstroPay USD"}
+                                  </span>
+                                  {r.favorite_champion && (
+                                    <span>· Main: {r.favorite_champion}</span>
+                                  )}
                                 </p>
                               </div>
                               <span
@@ -2561,53 +2685,92 @@ export default function AdminDashboardClient({
                                     href={r.proof_url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 font-bold text-indigo-600 underline dark:text-indigo-300"
+                                    className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 font-bold text-amber-700 underline hover:bg-amber-500/25 dark:text-amber-300"
                                   >
                                     Ver comprobante
                                     <ExternalLink className="h-3 w-3" />
                                   </a>
+                                ) : r.payment_authorized ? (
+                                  <>
+                                    <a
+                                      href={publicPaymentUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-semibold text-indigo-500 underline dark:text-indigo-300"
+                                    >
+                                      Enlace de pago privado
+                                      <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await navigator.clipboard.writeText(
+                                          publicPaymentUrl
+                                        );
+                                        flash(
+                                          "Enlace privado de pago copiado."
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1 font-semibold opacity-70 hover:opacity-100"
+                                    >
+                                      <Copy className="h-3 w-3" />
+                                      Copiar enlace
+                                    </button>
+                                  </>
                                 ) : (
-                                  <a
-                                    href={`/wild-rift/pago/${r.payment_token}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 font-semibold text-indigo-500 underline dark:text-indigo-300"
-                                  >
-                                    Enlace Paso 2 privado
-                                    <ExternalLink className="h-3 w-3" />
-                                  </a>
+                                  <span className="text-[11px] italic opacity-65">
+                                    Datos de pago bloqueados hasta autorizar.
+                                  </span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const link = `${window.location.origin}/wild-rift/pago/${r.payment_token}`;
-                                    await navigator.clipboard.writeText(link);
-                                    flash("Enlace privado de pago copiado.");
-                                  }}
-                                  className="inline-flex items-center gap-1 font-semibold opacity-70 hover:opacity-100"
-                                >
-                                  <Copy className="h-3 w-3" />
-                                  Copiar enlace
-                                </button>
                               </div>
 
                               <div className="flex flex-wrap items-center gap-1.5">
+                                {isWaitingAuth && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleAuthorizePayment(r.id)}
+                                    className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3 py-1 font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
+                                  >
+                                    <Send className="h-3 w-3" />
+                                    {isBusy
+                                      ? "Enviando..."
+                                      : "Autorizar y enviar datos de pago"}
+                                  </button>
+                                )}
+                                {isAuthPendingProof && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleAuthorizePayment(r.id)}
+                                    className="inline-flex items-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 font-bold text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300 disabled:opacity-60"
+                                  >
+                                    <Mail className="h-3 w-3" />
+                                    {isBusy
+                                      ? "Enviando..."
+                                      : "Reenviar datos de pago"}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
+                                  disabled={isBusy}
                                   onClick={() =>
                                     handleRegStatus(r.id, "approved")
                                   }
-                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1 font-bold text-white"
+                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1 font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
                                 >
                                   <Check className="h-3 w-3" />
-                                  Aprobar
+                                  {r.status === "payment_submitted"
+                                    ? "Confirmar inscripción"
+                                    : "Aprobar"}
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={isBusy}
                                   onClick={() =>
                                     handleRegStatus(r.id, "rejected")
                                   }
-                                  className="inline-flex items-center gap-1 rounded-full bg-red-600 px-3 py-1 font-bold text-white"
+                                  className="inline-flex items-center gap-1 rounded-full bg-red-600 px-3 py-1 font-bold text-white hover:bg-red-500 disabled:opacity-60"
                                 >
                                   <X className="h-3 w-3" />
                                   Rechazar

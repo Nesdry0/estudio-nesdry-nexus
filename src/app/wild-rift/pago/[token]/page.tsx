@@ -1,5 +1,7 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import PaymentValidationClient from "@/components/PaymentValidationClient";
+import { detectSiteHost } from "@/lib/domains";
 import {
   getRegistrationByToken,
   getSettings,
@@ -14,6 +16,11 @@ export default async function PagoPrivadoPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
+  const headerList = await headers();
+  const host =
+    headerList.get("x-forwarded-host") || headerList.get("host") || "";
+  const backHref = detectSiteHost(host).isWildRiftHost ? "/" : "/wild-rift";
+
   const registration = await getRegistrationByToken(token);
 
   if (!registration) {
@@ -25,7 +32,7 @@ export default async function PagoPrivadoPage({
             Este enlace privado de validación expiró o no existe.
           </p>
           <Link
-            href="/wild-rift"
+            href={backHref}
             className="mt-5 inline-block rounded-full bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950"
           >
             Volver a Wild Rift Chile
@@ -43,9 +50,15 @@ export default async function PagoPrivadoPage({
     (t) => t.id === registration.tournament_id
   );
 
+  const isAuthorized =
+    Boolean(registration.payment_authorized) ||
+    registration.status === "payment_submitted" ||
+    registration.status === "approved";
+
   return (
     <PaymentValidationClient
       token={token}
+      backHref={backHref}
       initialData={{
         registration: {
           id: registration.id,
@@ -58,10 +71,11 @@ export default async function PagoPrivadoPage({
           payment_method: registration.payment_method,
           status: registration.status,
           proof_url: registration.proof_url,
+          payment_authorized: isAuthorized,
         },
         private_payment_info: {
-          chile_bank_info: settings.chile_bank_info,
-          astropay_info: settings.astropay_info,
+          chile_bank_info: isAuthorized ? settings.chile_bank_info : "",
+          astropay_info: isAuthorized ? settings.astropay_info : "",
         },
       }}
     />

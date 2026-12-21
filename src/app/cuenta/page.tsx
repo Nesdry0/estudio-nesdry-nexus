@@ -671,23 +671,60 @@ export default function CuentaPage() {
                   </p>
                 ) : (
                   <div className="space-y-2.5">
-                    {registrations.map((r) => (
-                      <div key={r.id} className={subCardClass}>
-                        <div className="flex justify-between font-bold">
-                          <span>{r.tournament_title}</span>
-                          <span className="text-emerald-500">{r.status}</span>
+                    {registrations.map((r) => {
+                      const statusLabel =
+                        r.status === "approved"
+                          ? "Inscrito oficial ✓"
+                          : r.status === "rejected"
+                            ? "Rechazado"
+                            : r.status === "payment_submitted"
+                              ? "Comprobante en revisión"
+                              : r.payment_authorized
+                                ? "Pago autorizado"
+                                : "Pre-inscrito · En revisión";
+                      const statusColor =
+                        r.status === "approved"
+                          ? "text-emerald-500"
+                          : r.status === "rejected"
+                            ? "text-rose-500"
+                            : r.status === "payment_submitted"
+                              ? "text-cyan-500"
+                              : r.payment_authorized
+                                ? "text-indigo-500"
+                                : "text-amber-500";
+                      const paymentHref =
+                        typeof window !== "undefined" &&
+                        window.location.hostname.includes("torneoswildrift.")
+                          ? `/pago/${r.payment_token}`
+                          : `/wild-rift/pago/${r.payment_token}`;
+                      return (
+                        <div key={r.id} className={subCardClass}>
+                          <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                            <span>{r.tournament_title}</span>
+                            <span className={statusColor}>{statusLabel}</span>
+                          </div>
+                          <p className="opacity-70 mt-0.5">
+                            Equipo: {r.team_name}
+                          </p>
+                          {r.status === "pre_registered" &&
+                            !r.payment_authorized && (
+                              <p className="mt-1.5 text-[11px] opacity-75">
+                                Esperando autorización del staff. Te avisaremos
+                                por correo con los datos de pago.
+                              </p>
+                            )}
+                          {r.status === "pre_registered" &&
+                            r.payment_authorized && (
+                              <Link
+                                href={paymentHref}
+                                className="mt-2 inline-block rounded-full bg-emerald-500 px-3 py-1 font-bold text-slate-950"
+                              >
+                                Ver datos de pago y subir comprobante →
+                              </Link>
+                            )}
                         </div>
-                        <p className="opacity-70 mt-0.5">Equipo: {r.team_name}</p>
-                        {r.status === "pre_registered" && (
-                          <Link
-                            href={`/wild-rift/pago/${r.payment_token}`}
-                            className="mt-2 inline-block rounded-full bg-emerald-500 px-3 py-1 font-bold text-slate-950"
-                          >
-                            Completar Paso 2 →
-                          </Link>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

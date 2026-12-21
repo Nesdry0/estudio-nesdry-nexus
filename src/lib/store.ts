@@ -257,6 +257,77 @@ export async function deleteTournament(id: string): Promise<void> {
   await writeLocalDb(db);
 }
 
+const REG_META_PREFIX = "__meta__:";
+
+interface RegistrationNotesMeta {
+  captain_phone?: string;
+  payment_authorized?: boolean;
+  payment_authorized_at?: string;
+  note?: string;
+}
+
+function parseRegistrationNotes(raw?: string | null): RegistrationNotesMeta {
+  if (!raw) return { note: "" };
+  const text = String(raw);
+  if (text.startsWith(REG_META_PREFIX)) {
+    try {
+      const parsed = JSON.parse(text.slice(REG_META_PREFIX.length));
+      if (parsed && typeof parsed === "object") {
+        return {
+          captain_phone:
+            typeof parsed.captain_phone === "string"
+              ? parsed.captain_phone
+              : "",
+          payment_authorized: Boolean(parsed.payment_authorized),
+          payment_authorized_at:
+            typeof parsed.payment_authorized_at === "string"
+              ? parsed.payment_authorized_at
+              : undefined,
+          note: typeof parsed.note === "string" ? parsed.note : "",
+        };
+      }
+    } catch {
+      return { note: text };
+    }
+  }
+  return { note: text };
+}
+
+function serializeRegistrationNotes(meta: RegistrationNotesMeta): string {
+  const payload: RegistrationNotesMeta = {
+    captain_phone: meta.captain_phone?.trim() || "",
+    payment_authorized: Boolean(meta.payment_authorized),
+    ...(meta.payment_authorized_at
+      ? { payment_authorized_at: meta.payment_authorized_at }
+      : {}),
+    ...(meta.note ? { note: meta.note } : {}),
+  };
+  return `${REG_META_PREFIX}${JSON.stringify(payload)}`;
+}
+
+function hydrateRegistration(
+  row: TournamentRegistration,
+  tournamentTitle?: string
+): TournamentRegistration {
+  const meta = parseRegistrationNotes(row.notes);
+  const authorizedByStatus =
+    row.status === "payment_submitted" || row.status === "approved";
+  return {
+    ...row,
+    captain_phone: meta.captain_phone || row.captain_phone || "",
+    payment_authorized:
+      authorizedByStatus ||
+      Boolean(meta.payment_authorized) ||
+      Boolean(row.payment_authorized),
+    payment_authorized_at:
+      meta.payment_authorized_at || row.payment_authorized_at,
+    notes: meta.note ?? "",
+    ...(tournamentTitle !== undefined
+      ? { tournament_title: tournamentTitle }
+      : {}),
+  };
+}
+
 export async function getRegistrations(): Promise<TournamentRegistration[]> {
   const sb = getSupabaseAdmin();
   if (sb) {
@@ -272,17 +343,15 @@ export async function getRegistrations(): Promise<TournamentRegistration[]> {
         (t) => [t.id, t.title]
       )
     );
-    return ((regs as TournamentRegistration[] | null) ?? []).map((r) => ({
-      ...r,
-      tournament_title: titleMap.get(r.tournament_id) ?? "Torneo",
-    }));
+    return ((regs as TournamentRegistration[] | null) ?? []).map((r) =>
+      hydrateRegistration(r, titleMap.get(r.tournament_id) ?? "Torneo")
+    );
   }
   const db = await readLocalDb();
   const titleMap = new Map(db.tournaments.map((t) => [t.id, t.title]));
-  return db.registrations.map((r) => ({
-    ...r,
-    tournament_title: titleMap.get(r.tournament_id) ?? "Torneo",
-  }));
+  return db.registrations.map((r) =>
+    hydrateRegistration(r, titleMap.get(r.tournament_id) ?? "Torneo")
+  );
 }
 
 export async function getRegistrationByToken(
@@ -302,19 +371,16 @@ export async function getRegistrationByToken(
       .select("title")
       .eq("id", reg.tournament_id)
       .maybeSingle();
-    return {
-      ...reg,
-      tournament_title: (t as { title?: string } | null)?.title ?? "Torneo",
-    };
+    return hydrateRegistration(
+      reg,
+      (t as { title?: string } | null)?.title ?? "Torneo"
+    );
   }
   const db = await readLocalDb();
   const reg = db.registrations.find((r) => r.payment_token === token);
   if (!reg) return null;
   const tourney = db.tournaments.find((t) => t.id === reg.tournament_id);
-  return {
-    ...reg,
-    tournament_title: tourney?.title ?? "Torneo",
-  };
+  return hydrateRegistration(reg, tourney?.title ?? "Torneo");
 }
 
 export async function createRegistration(
@@ -323,28 +389,110 @@ export async function createRegistration(
     "id" | "status" | "created_at" | "payment_token" | "proof_url"
   >
 ): Promise<TournamentRegistration> {
-  const item: TournamentRegistration = {
-    ...input,
+  const nowIso = new Date().toISOString();
+  const serializedNotes = serializeRegistrationNotes({
+    captain_phone: input.captain_phone || "",
+    payment_authorized: Boolean(input.payment_authorized),
+    payment_authorized_at: input.payment_authorized
+      ? input.payment_authorized_at || nowIso
+      : undefined,
+    note: input.notes || "",
+  });
+
+  // Solo columnas reales de public.tournament_registrations (cero migraciones en Supabase)
+  const dbRow = {
     id: crypto.randomUUID(),
+    tournament_id: input.tournament_id,
     payment_token: crypto.randomBytes(12).toString("hex"),
+    team_name: input.team_name,
+    captain_email: input.captain_email,
+    captain_discord: input.captain_discord,
+    favorite_champion: input.favorite_champion || "",
+    players: input.players,
+    substitute: input.substitute ?? null,
+    payment_method: input.payment_method,
     proof_url: "",
-    status: "pre_registered",
-    created_at: new Date().toISOString(),
+    notes: serializedNotes,
+    status: "pre_registered" as RegistrationStatus,
+    created_at: nowIso,
   };
+
   const sb = getSupabaseAdmin();
   if (sb) {
     const { data, error } = await sb
       .from("tournament_registrations")
-      .insert(item)
+      .insert(dbRow)
       .select("*")
       .single();
     if (error) throw new Error(error.message);
-    return data as TournamentRegistration;
+    return hydrateRegistration(data as TournamentRegistration);
   }
   const db = await readLocalDb();
-  db.registrations.unshift(item);
+  db.registrations.unshift(dbRow);
   await writeLocalDb(db);
-  return item;
+  return hydrateRegistration(dbRow);
+}
+
+export async function authorizeRegistrationPayment(
+  id: string
+): Promise<TournamentRegistration | null> {
+  const nowIso = new Date().toISOString();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data: existing, error: findErr } = await sb
+      .from("tournament_registrations")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (findErr) throw new Error(findErr.message);
+    if (!existing) return null;
+
+    const existingRow = existing as TournamentRegistration;
+    const meta = parseRegistrationNotes(existingRow.notes);
+    const nextNotes = serializeRegistrationNotes({
+      ...meta,
+      payment_authorized: true,
+      payment_authorized_at: meta.payment_authorized_at || nowIso,
+    });
+
+    const { data: updated, error: updErr } = await sb
+      .from("tournament_registrations")
+      .update({ notes: nextNotes })
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+    if (updErr) throw new Error(updErr.message);
+    if (!updated) return null;
+
+    const reg = updated as TournamentRegistration;
+    const { data: t } = await sb
+      .from("tournaments")
+      .select("title")
+      .eq("id", reg.tournament_id)
+      .maybeSingle();
+    return hydrateRegistration(
+      reg,
+      (t as { title?: string } | null)?.title ?? "Torneo"
+    );
+  }
+
+  const db = await readLocalDb();
+  const idx = db.registrations.findIndex((r) => r.id === id);
+  if (idx === -1) return null;
+  const meta = parseRegistrationNotes(db.registrations[idx].notes);
+  db.registrations[idx].notes = serializeRegistrationNotes({
+    ...meta,
+    payment_authorized: true,
+    payment_authorized_at: meta.payment_authorized_at || nowIso,
+  });
+  await writeLocalDb(db);
+  const tourney = db.tournaments.find(
+    (t) => t.id === db.registrations[idx].tournament_id
+  );
+  return hydrateRegistration(
+    db.registrations[idx],
+    tourney?.title ?? "Torneo"
+  );
 }
 
 export async function submitRegistrationPayment(
@@ -365,7 +513,7 @@ export async function submitRegistrationPayment(
       .select("*")
       .maybeSingle();
     if (error) throw new Error(error.message);
-    return (data as TournamentRegistration | null) ?? null;
+    return data ? hydrateRegistration(data as TournamentRegistration) : null;
   }
   const db = await readLocalDb();
   const idx = db.registrations.findIndex((r) => r.payment_token === token);
@@ -374,7 +522,7 @@ export async function submitRegistrationPayment(
   db.registrations[idx].payment_method = paymentMethod;
   db.registrations[idx].status = "payment_submitted";
   await writeLocalDb(db);
-  return db.registrations[idx];
+  return hydrateRegistration(db.registrations[idx]);
 }
 
 export async function updateRegistrationStatus(
@@ -390,14 +538,30 @@ export async function updateRegistrationStatus(
       .select("*")
       .maybeSingle();
     if (error) throw new Error(error.message);
-    return (data as TournamentRegistration | null) ?? null;
+    if (!data) return null;
+    const reg = data as TournamentRegistration;
+    const { data: t } = await sb
+      .from("tournaments")
+      .select("title")
+      .eq("id", reg.tournament_id)
+      .maybeSingle();
+    return hydrateRegistration(
+      reg,
+      (t as { title?: string } | null)?.title ?? "Torneo"
+    );
   }
   const db = await readLocalDb();
   const idx = db.registrations.findIndex((r) => r.id === id);
   if (idx === -1) return null;
   db.registrations[idx].status = status;
   await writeLocalDb(db);
-  return db.registrations[idx];
+  const tourney = db.tournaments.find(
+    (t) => t.id === db.registrations[idx].tournament_id
+  );
+  return hydrateRegistration(
+    db.registrations[idx],
+    tourney?.title ?? "Torneo"
+  );
 }
 
 export async function deleteRegistration(id: string): Promise<void> {

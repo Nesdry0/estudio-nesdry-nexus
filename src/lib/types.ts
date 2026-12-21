@@ -66,12 +66,15 @@ export interface TournamentRegistration {
   team_name: string;
   captain_email: string;
   captain_discord: string;
+  captain_phone?: string;
   favorite_champion?: string;
   players: TournamentPlayer[];
   substitute?: TournamentPlayer | null;
   payment_method: PaymentMethod;
   proof_url: string;
   notes?: string;
+  payment_authorized?: boolean;
+  payment_authorized_at?: string;
   status: RegistrationStatus;
   created_at: string;
 }

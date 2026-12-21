@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Lock, ShieldCheck, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Lock,
+  ShieldCheck,
+  Upload,
+  XCircle,
+} from "lucide-react";
 import { compressPaymentProof } from "@/lib/compress-image";
 import { PaymentMethod, RegistrationStatus } from "@/lib/types";
 
@@ -17,6 +25,7 @@ interface PaymentValidationData {
     payment_method: PaymentMethod;
     status: RegistrationStatus;
     proof_url: string;
+    payment_authorized: boolean;
   };
   private_payment_info: {
     chile_bank_info: string;
@@ -26,9 +35,11 @@ interface PaymentValidationData {
 
 export default function PaymentValidationClient({
   token,
+  backHref = "/wild-rift",
   initialData,
 }: {
   token: string;
+  backHref?: string;
   initialData: PaymentValidationData;
 }) {
   const [reg, setReg] = useState(initialData.registration);
@@ -42,6 +53,10 @@ export default function PaymentValidationClient({
     initialData.registration.status === "payment_submitted" ||
       initialData.registration.status === "approved"
   );
+
+  const isWaitingAuth =
+    !reg.payment_authorized && reg.status === "pre_registered";
+  const isRejected = reg.status === "rejected";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -69,6 +84,7 @@ export default function PaymentValidationClient({
         ...prev,
         status: data.registration.status,
         proof_url: data.registration.proof_url,
+        payment_authorized: true,
       }));
       setDone(true);
     } catch (err) {
@@ -82,7 +98,7 @@ export default function PaymentValidationClient({
     <div className="nexus-esports-bg min-h-screen px-4 py-12 text-slate-100">
       <div className="mx-auto max-w-2xl rounded-3xl border border-emerald-500/30 bg-[#0D131D]/95 p-6 shadow-2xl sm:p-10">
         <Link
-          href="/wild-rift"
+          href={backHref}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:underline"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -93,7 +109,7 @@ export default function PaymentValidationClient({
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 px-3 py-1 text-[11px] font-bold uppercase text-indigo-300">
               <Lock className="h-3 w-3" />
-              Paso 2 de 2 · Validación Privada
+              Validación Privada de Torneo
             </span>
             <h1 className="mt-2 text-2xl font-extrabold text-white sm:text-3xl">
               {reg.tournament_title}
@@ -106,32 +122,51 @@ export default function PaymentValidationClient({
             className={`rounded-full px-3 py-1 text-xs font-bold ${
               reg.status === "approved"
                 ? "bg-emerald-500/20 text-emerald-300"
-                : reg.status === "payment_submitted"
-                  ? "bg-cyan-500/20 text-cyan-300"
-                  : "bg-amber-500/20 text-amber-300"
+                : reg.status === "rejected"
+                  ? "bg-rose-500/20 text-rose-300"
+                  : reg.status === "payment_submitted"
+                    ? "bg-cyan-500/20 text-cyan-300"
+                    : reg.payment_authorized
+                      ? "bg-indigo-500/20 text-indigo-300"
+                      : "bg-amber-500/20 text-amber-300"
             }`}
           >
             {reg.status === "approved"
-              ? "Cupo Aprobado"
-              : reg.status === "payment_submitted"
-                ? "Comprobante en revisión"
-                : "Esperando comprobante"}
+              ? "Inscrito oficial"
+              : reg.status === "rejected"
+                ? "Rechazado"
+                : reg.status === "payment_submitted"
+                  ? "Comprobante en revisión"
+                  : reg.payment_authorized
+                    ? "Pago autorizado"
+                    : "Esperando autorización"}
           </span>
         </div>
 
-        {/* Barra de progreso Doble Validación */}
-        <div className="mt-6 grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+        {/* Barra de progreso 4 etapas */}
+        <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px] font-bold">
           <div className="rounded-xl bg-emerald-500/20 p-2 text-emerald-300">
-            1. Solicitud enviada ✓
+            1. Pre-inscrito ✓
+          </div>
+          <div
+            className={`rounded-xl p-2 ${
+              reg.payment_authorized
+                ? "bg-emerald-500/20 text-emerald-300"
+                : "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/60"
+            }`}
+          >
+            2. Pago autorizado{reg.payment_authorized ? " ✓" : ""}
           </div>
           <div
             className={`rounded-xl p-2 ${
               done
                 ? "bg-emerald-500/20 text-emerald-300"
-                : "bg-indigo-500/25 text-indigo-200 ring-1 ring-indigo-400"
+                : reg.payment_authorized
+                  ? "bg-indigo-500/25 text-indigo-200 ring-1 ring-indigo-400"
+                  : "bg-white/5 text-slate-400"
             }`}
           >
-            2. Subir comprobante
+            3. Comprobante{done ? " ✓" : ""}
           </div>
           <div
             className={`rounded-xl p-2 ${
@@ -140,22 +175,46 @@ export default function PaymentValidationClient({
                 : "bg-white/5 text-slate-400"
             }`}
           >
-            3. Cupo confirmado
+            4. Inscrito oficial{reg.status === "approved" ? " ✓" : ""}
           </div>
         </div>
 
-        {done ? (
+        {isRejected ? (
+          <div className="mt-8 rounded-2xl border border-rose-500/35 bg-rose-950/25 p-8 text-center">
+            <XCircle className="mx-auto h-12 w-12 text-rose-400" />
+            <h2 className="mt-3 text-xl font-bold text-white">
+              Esta inscripción fue rechazada
+            </h2>
+            <p className="mt-2 text-sm text-slate-300 max-w-md mx-auto">
+              Si crees que hubo un error, contáctanos por Discord o WhatsApp de
+              la comunidad para revisarlo contigo.
+            </p>
+          </div>
+        ) : isWaitingAuth ? (
+          <div className="mt-8 rounded-2xl border border-amber-500/35 bg-amber-950/20 p-8 text-center">
+            <Clock className="mx-auto h-12 w-12 text-amber-400" />
+            <h2 className="mt-3 text-xl font-bold text-white">
+              Pre-inscripción en revisión
+            </h2>
+            <p className="mt-2 text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
+              Tu solicitud aún está esperando autorización de pago por parte de
+              Nesdry / Staff. Apenas te autoricemos recibirás un correo con los
+              datos privados de transferencia y este mismo enlace se habilitará
+              para subir tu comprobante.
+            </p>
+          </div>
+        ) : done ? (
           <div className="mt-8 rounded-2xl border border-emerald-500/30 bg-emerald-950/25 p-8 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
             <h2 className="mt-3 text-xl font-bold text-white">
               {reg.status === "approved"
-                ? "¡Tu cupo ya está 100% confirmado!"
-                : "¡Comprobante recibido en el Paso 2!"}
+                ? "¡Tu cupo ya está oficialmente confirmado!"
+                : "¡Comprobante recibido!"}
             </h2>
             <p className="mt-2 text-sm text-slate-300 max-w-md mx-auto">
               {reg.status === "approved"
-                ? "Nos vemos en Discord 15 minutos antes de iniciar."
-                : "Recibirás un correo automático apenas aprobemos tu comprobante desde el Panel Admin."}
+                ? "Te enviamos tu correo oficial de confirmación. Nos vemos en Discord 15 minutos antes de iniciar."
+                : "Estamos chequeando tu transferencia. Apenas la confirmemos te llegará tu correo oficial de inscripción."}
             </p>
           </div>
         ) : (
@@ -226,7 +285,9 @@ export default function PaymentValidationClient({
               </p>
             </div>
 
-            {error && <p className="text-xs font-medium text-rose-400">{error}</p>}
+            {error && (
+              <p className="text-xs font-medium text-rose-400">{error}</p>
+            )}
 
             <button
               disabled={submitting}
@@ -235,7 +296,7 @@ export default function PaymentValidationClient({
             >
               {submitting
                 ? "Enviando validación..."
-                : "Enviar comprobante (Completar Paso 2)"}
+                : "Enviar comprobante de transferencia"}
             </button>
           </form>
         )}

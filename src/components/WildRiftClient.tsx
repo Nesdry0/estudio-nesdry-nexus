@@ -188,6 +188,7 @@ export default function WildRiftClient({
 
   const [teamName, setTeamName] = useState("");
   const [captainEmail, setCaptainEmail] = useState("");
+  const [captainPhone, setCaptainPhone] = useState("");
   const [captainDiscord, setCaptainDiscord] = useState("");
   const [players, setPlayers] = useState<TournamentPlayer[]>(
     Array.from({ length: 5 }, (_, idx) => ({
@@ -203,7 +204,11 @@ export default function WildRiftClient({
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>("chile_transfer");
   const [submittingReg, setSubmittingReg] = useState(false);
-  const [paymentStepUrl, setPaymentStepUrl] = useState<string | null>(null);
+  const [preRegDone, setPreRegDone] = useState<{
+    teamName: string;
+    tournamentTitle: string;
+    email: string;
+  } | null>(null);
   const [regError, setRegError] = useState("");
 
   // Modal patrocinio
@@ -266,7 +271,7 @@ export default function WildRiftClient({
 
   function handleSelectTournament(id: string) {
     setSelectedTournamentId(id);
-    setPaymentStepUrl(null);
+    setPreRegDone(null);
     goToSpace("torneos", "inscripcion-torneo");
   }
 
@@ -281,17 +286,24 @@ export default function WildRiftClient({
       if (activePlayers.some((p) => !p.riot_id.trim())) {
         throw new Error("Completa el Riot ID (Nick#Tag) de todos los jugadores.");
       }
+      const cleanPhone = captainPhone.trim();
+      if (cleanPhone.replace(/\D/g, "").length < 7) {
+        throw new Error("Ingresa un número de teléfono / WhatsApp válido.");
+      }
+
+      const finalTeamName =
+        selectedTournament.mode === "1v1"
+          ? activePlayers[0].riot_id
+          : teamName.trim() || "Equipo Sin Nombre";
 
       const res = await fetch("/api/tournaments/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tournament_id: selectedTournament.id,
-          team_name:
-            selectedTournament.mode === "1v1"
-              ? activePlayers[0].riot_id
-              : teamName.trim() || "Equipo Sin Nombre",
+          team_name: finalTeamName,
           captain_email: captainEmail,
+          captain_phone: cleanPhone,
           captain_discord: captainDiscord,
           favorite_champion: favoriteChamp,
           players: activePlayers,
@@ -305,7 +317,11 @@ export default function WildRiftClient({
         throw new Error(data.error || "No se pudo enviar tu solicitud.");
       }
 
-      setPaymentStepUrl(data.payment_url);
+      setPreRegDone({
+        teamName: finalTeamName,
+        tournamentTitle: selectedTournament.title,
+        email: captainEmail.trim(),
+      });
       setTeamName("");
       setTournaments((prev) =>
         prev.map((t) =>
@@ -899,28 +915,29 @@ export default function WildRiftClient({
                   )}
                 </div>
 
-                {paymentStepUrl ? (
+                {preRegDone ? (
                   <div className="mt-8 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-8 text-center">
                     <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
                     <h3 className="mt-3 text-xl font-bold">
-                      ¡Paso 1 completado! Solicitud registrada
+                      ¡Pre-inscripción recibida! En revisión
                     </h3>
-                    <p className="mt-2 text-sm opacity-80 max-w-lg mx-auto">
-                      Enviamos un correo con tu enlace privado de validación (y
-                      si tienes cuenta en <code>/cuenta</code> también queda
-                      guardado ahí).
+                    <p className="mt-2 text-sm opacity-85 max-w-lg mx-auto leading-relaxed">
+                      Registramos a <strong>{preRegDone.teamName}</strong> en{" "}
+                      <strong>{preRegDone.tournamentTitle}</strong>. Revisaremos
+                      tus datos y, cuando autoricemos tu cupo, te enviaremos a{" "}
+                      <strong>{preRegDone.email}</strong> los datos privados de
+                      pago y tu enlace para subir el comprobante.
+                    </p>
+                    <p className="mt-3 text-xs opacity-70 max-w-md mx-auto">
+                      No realices ninguna transferencia antes de recibir nuestro
+                      correo de autorización. Si tienes cuenta en{" "}
+                      <code>/cuenta</code>, también podrás ver el avance ahí.
                     </p>
                     <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                      <Link
-                        href={paymentStepUrl}
-                        className="rounded-full bg-emerald-500 px-6 py-3 text-sm font-extrabold text-slate-950 hover:bg-emerald-400 transition"
-                      >
-                        Ir al Paso 2: Validar mi pago →
-                      </Link>
                       <button
                         type="button"
-                        onClick={() => setPaymentStepUrl(null)}
-                        className="rounded-full border border-slate-400/40 px-5 py-3 text-xs font-semibold"
+                        onClick={() => setPreRegDone(null)}
+                        className="rounded-full border border-slate-400/40 px-5 py-3 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10"
                       >
                         Registrar otro equipo
                       </button>
@@ -1005,10 +1022,10 @@ export default function WildRiftClient({
                         </div>
                       )}
 
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3 sm:grid-cols-3">
                         <div>
                           <label className="block text-xs font-bold uppercase opacity-70">
-                            Correo (para enlace privado Paso 2)
+                            Correo (para datos de pago)
                           </label>
                           <input
                             required
@@ -1016,6 +1033,19 @@ export default function WildRiftClient({
                             value={captainEmail}
                             onChange={(e) => setCaptainEmail(e.target.value)}
                             placeholder="capitan@correo.com"
+                            className={`mt-1.5 ${inputDarkLightClass}`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold uppercase opacity-70">
+                            Teléfono / WhatsApp
+                          </label>
+                          <input
+                            required
+                            type="tel"
+                            value={captainPhone}
+                            onChange={(e) => setCaptainPhone(e.target.value)}
+                            placeholder="Ej. +56 9 1234 5678"
                             className={`mt-1.5 ${inputDarkLightClass}`}
                           />
                         </div>
@@ -1121,14 +1151,19 @@ export default function WildRiftClient({
                         </p>
                         <ol className="space-y-2 text-xs">
                           <li className="rounded-xl bg-black/5 dark:bg-white/5 p-3">
-                            <strong>1. Solicitas participar:</strong> envías tu
-                            equipo, Riot IDs y campeón guía (
-                            {favoriteChamp || "opcional"}).
+                            <strong>1. Te pre-inscribes:</strong> envías tu
+                            equipo, teléfono / WhatsApp, Discord y Riot IDs (
+                            {favoriteChamp || "campeón opcional"}).
                           </li>
                           <li className="rounded-xl bg-black/5 dark:bg-white/5 p-3">
-                            <strong>2. Validación privada:</strong> recibes en
-                            tu correo los datos privados y el enlace para subir
-                            tu comprobante.
+                            <strong>2. Autorizamos tu cupo:</strong> el staff
+                            revisa tu solicitud y te envía al correo los datos
+                            privados de pago + enlace personal.
+                          </li>
+                          <li className="rounded-xl bg-black/5 dark:bg-white/5 p-3">
+                            <strong>3. Validación y confirmación:</strong> subes
+                            tu comprobante, chequeamos la transferencia y te
+                            llega tu correo oficial de inscripción confirmada.
                           </li>
                         </ol>
 

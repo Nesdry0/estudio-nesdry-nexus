@@ -1,7 +1,7 @@
 export const STUDIO_HOST =
   process.env.NEXT_PUBLIC_STUDIO_HOST?.trim() || "nesdryosorio.dev";
 export const WILDRIFT_HOST =
-  process.env.NEXT_PUBLIC_WILDRIFT_HOST?.trim() || "wildrift.nesdryosorio.dev";
+  process.env.NEXT_PUBLIC_WILDRIFT_HOST?.trim() || "torneoswildrift.nesdryosorio.dev";
 export const ADMIN_HOST =
   process.env.NEXT_PUBLIC_ADMIN_HOST?.trim() || "admin.nesdryosorio.dev";
 

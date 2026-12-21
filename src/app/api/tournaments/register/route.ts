@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { detectSiteHost } from "@/lib/domains";
-import { sendConfirmationEmail, sendDiscordWebhook } from "@/lib/notifications";
+import { detectSiteHost, WILDRIFT_HOST } from "@/lib/domains";
 import {
+  buildPaymentAuthorizedEmail,
+  buildPreRegistrationEmail,
+  buildTournamentConfirmedEmail,
+  sendConfirmationEmail,
+  sendDiscordWebhook,
+} from "@/lib/notifications";
+import {
+  authorizeRegistrationPayment,
   createRegistration,
   deleteRegistration,
   getRegistrations,
@@ -20,19 +27,38 @@ export async function GET() {
   return NextResponse.json({ registrations });
 }
 
+function resolvePublicPaymentUrl(req: Request, token: string): string {
+  const reqHost =
+    req.headers.get("x-forwarded-host") || req.headers.get("host") || "";
+  const hostInfo = detectSiteHost(reqHost);
+  if (hostInfo.isLocalOrPreview) {
+    const origin =
+      req.headers.get("origin") ||
+      (reqHost ? `http://${reqHost}` : "http://localhost:3000");
+    return `${origin}/wild-rift/pago/${token}`;
+  }
+  return `https://${WILDRIFT_HOST}/pago/${token}`;
+}
+
+function isDeliverableEmail(email?: string): boolean {
+  const clean = String(email || "").trim().toLowerCase();
+  return Boolean(clean && clean.includes("@") && !clean.endsWith(".local"));
+}
+
 /**
- * PASO 1 (Doble Validación): Pre-inscripción ("Quiero participar").
- * No solicita ni expone datos bancarios en el formulario público;
- * envía el enlace privado del Paso 2 + datos de pago por correo al participante.
+ * PASO 1 (Pre-inscripción): "Quiero participar".
+ * Solicita teléfono / WhatsApp y NO expone ni envía datos de pago hasta que
+ * la administración autorice manualmente la pre-inscripción.
  */
 export async function POST(req: Request) {
   try {
     const body = await req.json();
     const tournament_id = String(body.tournament_id || "");
-    const team_name = String(body.team_name || "");
-    const captain_email = String(body.captain_email || "");
-    const captain_discord = String(body.captain_discord || "");
-    const favorite_champion = String(body.favorite_champion || "");
+    const team_name = String(body.team_name || "").trim();
+    const captain_email = String(body.captain_email || "").trim();
+    const captain_discord = String(body.captain_discord || "").trim();
+    const captain_phone = String(body.captain_phone || "").trim();
+    const favorite_champion = String(body.favorite_champion || "").trim();
     const payment_method = (
       body.payment_method === "astropay" ? "astropay" : "chile_transfer"
     ) as PaymentMethod;
@@ -41,17 +67,32 @@ export async function POST(req: Request) {
 
     const isAdminManual = Boolean(body.manual) && (await isAdminAuthenticated());
 
-    if (!tournament_id || players.length === 0 || (!isAdminManual && (!captain_email || !captain_discord))) {
+    if (
+      !tournament_id ||
+      players.length === 0 ||
+      (!isAdminManual && (!captain_email || !captain_discord || !captain_phone))
+    ) {
       return NextResponse.json(
-        { error: "Completa correo, Discord, torneo y todos los Riot ID." },
+        {
+          error:
+            "Completa correo, teléfono / WhatsApp, Discord, torneo y todos los Riot ID.",
+        },
         { status: 400 }
       );
     }
 
-    const [tournaments, settings] = await Promise.all([
-      getTournaments(),
-      getSettings(),
-    ]);
+    const phoneDigits = captain_phone.replace(/\D/g, "");
+    if (!isAdminManual && phoneDigits.length < 7) {
+      return NextResponse.json(
+        {
+          error:
+            "Ingresa un número de teléfono o WhatsApp válido (mínimo 7 dígitos).",
+        },
+        { status: 400 }
+      );
+    }
+
+    const tournaments = await getTournaments();
     const tourney = tournaments.find((t) => t.id === tournament_id);
 
     const registration = await createRegistration({
@@ -59,50 +100,43 @@ export async function POST(req: Request) {
       team_name: team_name || players[0]?.riot_id || "Participante",
       captain_email: captain_email || "manual@nexusvipers.local",
       captain_discord: captain_discord || "Coordinado en Discord",
+      captain_phone,
       favorite_champion,
       players,
       substitute,
       payment_method,
+      payment_authorized: isAdminManual,
     });
 
     if (isAdminManual) {
       const targetStatus: RegistrationStatus =
         body.status === "approved" || body.status === "payment_submitted"
           ? body.status
-          : "approved";
-      const updated = await updateRegistrationStatus(registration.id, targetStatus);
+          : "pre_registered";
+      const updated = await updateRegistrationStatus(
+        registration.id,
+        targetStatus
+      );
       return NextResponse.json(
         {
-          registration: updated ?? { ...registration, status: targetStatus },
-          payment_url: `/wild-rift/pago/${registration.payment_token}`,
+          registration: updated ?? {
+            ...registration,
+            status: targetStatus,
+            tournament_title: tourney?.title ?? "Torneo",
+          },
         },
         { status: 201 }
       );
     }
 
-    const reqHost =
-      req.headers.get("x-forwarded-host") || req.headers.get("host") || "";
-    const hostInfo = detectSiteHost(reqHost);
-    const origin =
-      req.headers.get("origin") ||
-      (reqHost ? `https://${reqHost}` : process.env.NEXT_PUBLIC_SITE_URL) ||
-      "http://localhost:3000";
-    const paymentPath = hostInfo.isWildRiftHost
-      ? `/pago/${registration.payment_token}`
-      : `/wild-rift/pago/${registration.payment_token}`;
-    const paymentLink = `${origin}${paymentPath}`;
-    const privatePaymentInfo =
-      payment_method === "chile_transfer"
-        ? settings.chile_bank_info
-        : settings.astropay_info;
-
     await Promise.allSettled([
       sendDiscordWebhook(
-        "Paso 1 · Nueva Solicitud de Participación · Nexus Vipers",
+        "Paso 1 · Nueva Pre-inscripción (Pendiente de autorización)",
         `Torneo: ${tourney?.title ?? tournament_id}`,
         [
           { name: "Equipo / Jugador", value: registration.team_name, inline: true },
           { name: "Discord", value: captain_discord, inline: true },
+          { name: "Teléfono / WhatsApp", value: captain_phone, inline: true },
           {
             name: "Campeón Fav.",
             value: favorite_champion || "Sin elegir",
@@ -124,33 +158,28 @@ export async function POST(req: Request) {
         ],
         0x4f46e5
       ),
-      sendConfirmationEmail({
-        to: captain_email,
-        subject: `Paso 2 · Completa tu inscripción en ${tourney?.title ?? "The OG Nexus Vipers"}`,
-        html: `
-          <div style="font-family:sans-serif;max-width:580px;margin:auto;padding:24px;background:#0D131D;color:#F8FAFC;border-radius:16px;">
-            <h2 style="color:#10B981;">¡Recibimos tu solicitud (Paso 1 de 2)!</h2>
-            <p><strong>Torneo:</strong> ${tourney?.title ?? "Wild Rift Chile"}</p>
-            <p><strong>Equipo / Participante:</strong> ${registration.team_name}</p>
-            <hr style="border-color:#1E293B;margin:16px 0;" />
-            <h3 style="color:#38BDF8;">Datos privados para realizar tu aporte (Paso 2):</h3>
-            <p><strong>Monto:</strong> ${
-              payment_method === "chile_transfer"
-                ? `$${tourney?.fee_clp.toLocaleString("es-CL") ?? ""} CLP`
-                : `$${tourney?.fee_usd ?? ""} USD`
-            }</p>
-            <p style="background:#070B10;padding:12px;border-radius:10px;border:1px solid #334155;">${privatePaymentInfo}</p>
-            <p style="margin-top:16px;">Cuando tengas tu comprobante, súbelo en tu enlace privado de validación:</p>
-            <p><a href="${paymentLink}" style="display:inline-block;background:#10B981;color:#052e16;font-weight:bold;padding:12px 20px;border-radius:999px;text-decoration:none;">Validar mi pago (Paso 2)</a></p>
-          </div>
-        `,
-      }),
+      isDeliverableEmail(captain_email)
+        ? sendConfirmationEmail({
+            to: captain_email,
+            subject: `Pre-inscripción recibida · ${tourney?.title ?? "The OG Nexus Vipers"}`,
+            html: buildPreRegistrationEmail({
+              tournamentTitle: tourney?.title ?? "Wild Rift Chile",
+              mode: tourney?.mode ?? "1v1",
+              teamName: registration.team_name,
+              captainPhone: captain_phone,
+              captainDiscord: captain_discord,
+              players,
+            }),
+          })
+        : Promise.resolve(false),
     ]);
 
     return NextResponse.json(
       {
-        registration,
-        payment_url: paymentPath,
+        registration: {
+          ...registration,
+          tournament_title: tourney?.title ?? "Torneo",
+        },
       },
       { status: 201 }
     );
@@ -174,6 +203,58 @@ export async function PATCH(req: Request) {
   try {
     const body = await req.json();
     const id = String(body.id ?? "").trim();
+    if (!id) {
+      return NextResponse.json({ error: "Falta id" }, { status: 400 });
+    }
+
+    // PASO 2: Autorizar pago y enviar datos privados + enlace para subir comprobante
+    if (body.action === "authorize_payment") {
+      const updated = await authorizeRegistrationPayment(id);
+      if (!updated) {
+        return NextResponse.json(
+          { error: "Inscripción no encontrada" },
+          { status: 404 }
+        );
+      }
+
+      const [settings, tournaments] = await Promise.all([
+        getSettings(),
+        getTournaments(),
+      ]);
+      const tourney = tournaments.find((t) => t.id === updated.tournament_id);
+      const paymentLink = resolvePublicPaymentUrl(req, updated.payment_token);
+      const privatePaymentInfo =
+        updated.payment_method === "chile_transfer"
+          ? settings.chile_bank_info
+          : settings.astropay_info;
+
+      let email_sent = false;
+      if (isDeliverableEmail(updated.captain_email)) {
+        email_sent = await sendConfirmationEmail({
+          to: updated.captain_email,
+          subject: `Pago autorizado · Datos para completar tu inscripción en ${tourney?.title ?? "The OG Nexus Vipers"}`,
+          html: buildPaymentAuthorizedEmail({
+            tournamentTitle:
+              tourney?.title ?? updated.tournament_title ?? "Torneo Wild Rift",
+            mode: tourney?.mode ?? "1v1",
+            teamName: updated.team_name,
+            paymentMethod: updated.payment_method,
+            feeClp: tourney?.fee_clp ?? 0,
+            feeUsd: tourney?.fee_usd ?? 0,
+            privatePaymentInfo,
+            paymentLink,
+          }),
+        });
+      }
+
+      // Nunca devolver datos bancarios/AstroPay en la respuesta JSON al navegador
+      return NextResponse.json({
+        registration: updated,
+        email_sent,
+        payment_url: paymentLink,
+      });
+    }
+
     const status = String(body.status ?? "") as RegistrationStatus;
     const allowed: RegistrationStatus[] = [
       "pre_registered",
@@ -181,7 +262,7 @@ export async function PATCH(req: Request) {
       "approved",
       "rejected",
     ];
-    if (!id || !allowed.includes(status)) {
+    if (!allowed.includes(status)) {
       return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
     }
     const updated = await updateRegistrationStatus(id, status);
@@ -192,25 +273,33 @@ export async function PATCH(req: Request) {
       );
     }
 
-    if (
-      status === "approved" &&
-      updated.captain_email.includes("@") &&
-      !updated.captain_email.endsWith(".local")
-    ) {
-      await sendConfirmationEmail({
+    let email_sent = false;
+    if (status === "approved" && isDeliverableEmail(updated.captain_email)) {
+      const [settings, tournaments] = await Promise.all([
+        getSettings(),
+        getTournaments(),
+      ]);
+      const tourney = tournaments.find((t) => t.id === updated.tournament_id);
+
+      email_sent = await sendConfirmationEmail({
         to: updated.captain_email,
-        subject: "¡Pago aprobado y cupo oficial confirmado! · The OG Nexus Vipers",
-        html: `
-        <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:24px;background:#0D131D;color:#F8FAFC;border-radius:16px;">
-          <h2 style="color:#10B981;">¡Cupo confirmado en The OG Nexus Vipers!</h2>
-          <p>Aprobamos tu comprobante para <strong>${updated.team_name}</strong>.</p>
-          <p>Conéctate en nuestro Discord 15 minutos antes del inicio para el check-in oficial.</p>
-        </div>
-      `,
+        subject: `¡Inscripción Oficial Confirmada! · ${tourney?.title ?? "The OG Nexus Vipers"}`,
+        html: buildTournamentConfirmedEmail({
+          tournamentTitle:
+            tourney?.title ?? updated.tournament_title ?? "Torneo Wild Rift",
+          mode: tourney?.mode ?? "1v1",
+          formatBadge: tourney?.format_badge,
+          eventDate: tourney?.event_date,
+          teamName: updated.team_name,
+          players: updated.players,
+          discordUrl: settings.discord_url,
+          whatsappUrl: settings.community_whatsapp_url,
+          challongeUrl: tourney?.challonge_url,
+        }),
       });
     }
 
-    return NextResponse.json({ registration: updated });
+    return NextResponse.json({ registration: updated, email_sent });
   } catch (err) {
     return NextResponse.json(
       {
