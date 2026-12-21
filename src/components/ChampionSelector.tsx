@@ -33,7 +33,6 @@ export default function ChampionSelector({
   const [search, setSearch] = useState("");
   const [laneFilter, setLaneFilter] = useState("Todos");
   const [viewMode, setViewMode] = useState<"carousel" | "grid">("grid");
-  const [visibleCount, setVisibleCount] = useState(24);
   const [justVoted, setJustVoted] = useState(false);
 
   useEffect(() => {
@@ -125,12 +124,7 @@ export default function ChampionSelector({
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
 
-  const visibleCatalog = useMemo(
-    () => filteredCatalog.slice(0, visibleCount),
-    [filteredCatalog, visibleCount]
-  );
-
-  const championCards = filteredCatalog.slice(0, 24).map((champ) => {
+  const championCards = filteredCatalog.map((champ) => {
     const isSelected =
       selectedChamp.toLowerCase() === champ.name.toLowerCase();
     return (
@@ -284,76 +278,57 @@ export default function ChampionSelector({
             {championCards}
           </InteractiveCarousel>
         ) : (
-          <div className="space-y-4">
-            <div className="grid max-h-[520px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-              {visibleCatalog.map((champ) => {
-                const isSelected =
-                  selectedChamp.toLowerCase() === champ.name.toLowerCase();
-                return (
-                  <button
-                    key={champ.id}
-                    type="button"
-                    onClick={() =>
-                      pickChampion(champ.name, champ.role, champ.accent)
-                    }
-                    className={`group flex flex-col overflow-hidden rounded-2xl border text-left transition ${
-                      isSelected
-                        ? "border-emerald-400 bg-emerald-950/50 ring-2 ring-emerald-400/50"
-                        : "border-white/10 bg-[#070B10]/85 hover:border-emerald-400/50 hover:bg-white/5"
-                    }`}
-                  >
-                    <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden bg-slate-900/90">
-                      <Image
-                        src={champ.avatarUrl || champ.splashUrl}
-                        alt={champ.name}
-                        width={120}
-                        height={120}
-                        unoptimized
-                        sizes="120px"
-                        className="h-full w-full object-cover object-center transition duration-300 group-hover:scale-105"
-                      />
-                      <span
-                        className="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[9px] font-extrabold text-white shadow"
-                        style={{ backgroundColor: `${champ.accent}CC` }}
-                      >
-                        {champ.role}
+          <div className="grid max-h-[520px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {filteredCatalog.map((champ) => {
+              const isSelected =
+                selectedChamp.toLowerCase() === champ.name.toLowerCase();
+              return (
+                <button
+                  key={champ.id}
+                  type="button"
+                  onClick={() =>
+                    pickChampion(champ.name, champ.role, champ.accent)
+                  }
+                  className={`group flex flex-col overflow-hidden rounded-2xl border text-left transition ${
+                    isSelected
+                      ? "border-emerald-400 bg-emerald-950/50 ring-2 ring-emerald-400/50"
+                      : "border-white/10 bg-[#070B10]/85 hover:border-emerald-400/50 hover:bg-white/5"
+                  }`}
+                >
+                  <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden bg-slate-900/90">
+                    <Image
+                      src={champ.avatarUrl || champ.splashUrl}
+                      alt={champ.name}
+                      width={120}
+                      height={120}
+                      loading="lazy"
+                      unoptimized
+                      sizes="120px"
+                      className="h-full w-full object-cover object-center transition duration-300 group-hover:scale-105"
+                    />
+                    <span
+                      className="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[9px] font-extrabold text-white shadow"
+                      style={{ backgroundColor: `${champ.accent}CC` }}
+                    >
+                      {champ.role}
+                    </span>
+                  </div>
+                  <div className="p-2.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="truncate text-xs font-extrabold text-white">
+                        {champ.name}
+                      </p>
+                      <span className="shrink-0 text-[10px] font-semibold text-emerald-300">
+                        {votes[champ.name] ?? votes[champ.id] ?? 0}
                       </span>
                     </div>
-                    <div className="p-2.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <p className="truncate text-xs font-extrabold text-white">
-                          {champ.name}
-                        </p>
-                        <span className="shrink-0 text-[10px] font-semibold text-emerald-300">
-                          {votes[champ.name] ?? votes[champ.id] ?? 0}
-                        </span>
-                      </div>
-                      <p className="truncate text-[10px] text-slate-400">
-                        {champ.title}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            {visibleCount < filteredCatalog.length && (
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount((c) => c + 24)}
-                  className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-4 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
-                >
-                  Ver más campeones (+24)
+                    <p className="truncate text-[10px] text-slate-400">
+                      {champ.title}
+                    </p>
+                  </div>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount(filteredCatalog.length)}
-                  className="rounded-full border border-white/15 px-4 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10"
-                >
-                  Ver todos ({filteredCatalog.length})
-                </button>
-              </div>
-            )}
+              );
+            })}
           </div>
         )}
       </div>

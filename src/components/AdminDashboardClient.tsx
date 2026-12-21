@@ -2089,86 +2089,139 @@ export default function AdminDashboardClient({
                     </button>
                   )}
                 </div>
-                <input
-                  required
-                  value={tTitle}
-                  onChange={(e) => setTTitle(e.target.value)}
-                  placeholder="Nombre del torneo"
-                  className={inputClass}
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={tMode}
-                    onChange={(e) => setTMode(e.target.value as TournamentMode)}
-                    className={inputClass}
-                  >
-                    {(["1v1", "2v2", "3v3", "4v4", "5v5"] as const).map(
-                      (m) => (
-                        <option key={m} value={m}>
-                          Modo {m}
-                        </option>
-                      )
-                    )}
-                  </select>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold opacity-75">
+                    Nombre del torneo
+                  </label>
                   <input
                     required
-                    value={tFormatBadge}
-                    onChange={(e) => setTFormatBadge(e.target.value)}
-                    placeholder="Ej. BO3 · Hard Fearless"
+                    value={tTitle}
+                    onChange={(e) => setTTitle(e.target.value)}
+                    placeholder="Ej. Copa Nexus Vipers #1 · 1v1 Mid"
                     className={inputClass}
                   />
                 </div>
-                <input
-                  required
-                  value={tDate}
-                  onChange={(e) => setTDate(e.target.value)}
-                  placeholder="Fecha / Hora Chile"
-                  className={inputClass}
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold opacity-75">
+                      Modalidad
+                    </label>
+                    <select
+                      value={tMode}
+                      onChange={(e) => setTMode(e.target.value as TournamentMode)}
+                      className={inputClass}
+                    >
+                      {(["1v1", "2v2", "3v3", "4v4", "5v5"] as const).map(
+                        (m) => (
+                          <option key={m} value={m}>
+                            Modo {m}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold opacity-75">
+                      Formato
+                    </label>
+                    <input
+                      required
+                      value={tFormatBadge}
+                      onChange={(e) => setTFormatBadge(e.target.value)}
+                      placeholder="Ej. BO3 · Hard Fearless"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold opacity-75">
+                    Fecha y hora (Chile)
+                  </label>
+                  <input
+                    required
+                    value={tDate}
+                    onChange={(e) => setTDate(e.target.value)}
+                    placeholder="Ej. Sábado 27 Dic · 20:00 hrs"
+                    className={inputClass}
+                  />
+                </div>
                 <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold opacity-75">
+                      Cupos máx.
+                    </label>
+                    <input
+                      type="number"
+                      min={2}
+                      value={tSlots}
+                      onChange={(e) => setTSlots(Number(e.target.value))}
+                      placeholder="16"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold opacity-75">
+                      Valor CLP (0=gratis)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={tClp}
+                      onChange={(e) => setTClp(Number(e.target.value))}
+                      placeholder="3000"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold opacity-75">
+                      Valor USD (0=gratis)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={tUsd}
+                      onChange={(e) => setTUsd(Number(e.target.value))}
+                      placeholder="4"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold opacity-75">
+                    Premio
+                  </label>
                   <input
-                    type="number"
-                    value={tSlots}
-                    onChange={(e) => setTSlots(Number(e.target.value))}
-                    placeholder="Cupos"
-                    className={inputClass}
-                  />
-                  <input
-                    type="number"
-                    value={tClp}
-                    onChange={(e) => setTClp(Number(e.target.value))}
-                    placeholder="CLP"
-                    className={inputClass}
-                  />
-                  <input
-                    type="number"
-                    value={tUsd}
-                    onChange={(e) => setTUsd(Number(e.target.value))}
-                    placeholder="USD"
+                    required
+                    value={tPrize}
+                    onChange={(e) => setTPrize(e.target.value)}
+                    placeholder="Ej. 70% del pozo + Aspecto Épico"
                     className={inputClass}
                   />
                 </div>
-                <input
-                  required
-                  value={tPrize}
-                  onChange={(e) => setTPrize(e.target.value)}
-                  placeholder="Premio (ej. 70% del pozo)"
-                  className={inputClass}
-                />
-                <input
-                  value={tChallonge}
-                  onChange={(e) => setTChallonge(e.target.value)}
-                  placeholder="URL de llaves Challonge (opcional)"
-                  className={inputClass}
-                />
-                <textarea
-                  required
-                  rows={3}
-                  value={tRules}
-                  onChange={(e) => setTRules(e.target.value)}
-                  placeholder="Reglas de jugabilidad (Fearless) + reglas de conducta..."
-                  className={inputClass}
-                />
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold opacity-75">
+                    Llaves Challonge (opcional)
+                  </label>
+                  <input
+                    value={tChallonge}
+                    onChange={(e) => setTChallonge(e.target.value)}
+                    placeholder="https://challonge.com/es/..."
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold opacity-75">
+                    Reglas (jugabilidad + conducta)
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={tRules}
+                    onChange={(e) => setTRules(e.target.value)}
+                    placeholder="Ej. 1v1 en Mid: primera sangre, 100 súbditos o primera torre. Check-in 15 min antes en Discord. Cero toxicidad."
+                    className={inputClass}
+                  />
+                </div>
                 <button
                   type="submit"
                   className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-semibold ${primaryBtnClass}`}

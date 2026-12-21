@@ -165,7 +165,7 @@ export default function WildRiftCompanion({
               </div>
 
               <div className="grid max-h-[340px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4">
-                {(search.trim() ? filtered.slice(0, 60) : filtered.slice(0, 24)).map((champ) => (
+                {filtered.map((champ) => (
                   <button
                     key={champ.id}
                     type="button"
@@ -177,6 +177,7 @@ export default function WildRiftCompanion({
                       alt={champ.name}
                       width={56}
                       height={56}
+                      loading="lazy"
                       unoptimized
                       sizes="56px"
                       className="h-14 w-14 rounded-full border-2 border-emerald-400/50 object-cover transition group-hover:scale-110"
@@ -193,12 +194,7 @@ export default function WildRiftCompanion({
 
               <div className="flex items-center justify-between pt-2 border-t border-white/10">
                 <span className="text-[11px] text-slate-400">
-                  Mostrando{" "}
-                  {Math.min(
-                    filtered.length,
-                    search.trim() ? 60 : 24
-                  )}{" "}
-                  de {filtered.length} campeones (usa el buscador arriba)
+                  Mostrando {filtered.length} de {catalog.length} campeones
                 </span>
                 <button
                   type="button"
