@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { WILDRIFT_HOST } from "@/lib/domains";
+import { sendCommunityBroadcast } from "@/lib/notifications";
 import {
   createCommunityPost,
   deleteCommunityPost,
   getCommunityPosts,
+  getRegisteredPlayers,
   updateCommunityPost,
 } from "@/lib/store";
 import { CommunityPost, CommunityPostCategory } from "@/lib/types";
@@ -53,7 +56,22 @@ export async function POST(req: Request) {
       pinned,
     });
 
-    return NextResponse.json({ post }, { status: 201 });
+    let email_broadcast = null;
+    if (body.notify_players) {
+      const players = await getRegisteredPlayers(true);
+      email_broadcast = await sendCommunityBroadcast({
+        subject: `${post.title} · The OG Nexus Vipers`,
+        heading: post.title,
+        badge: `Comunicado · ${post.category}`,
+        bodyText: post.content,
+        details: [{ label: "Publicado por", value: post.author }],
+        ctaLabel: "Abrir mi cuenta de jugador",
+        ctaUrl: `https://${WILDRIFT_HOST}/cuenta`,
+        recipients: players.map((p) => ({ email: p.email || "", name: p.name })),
+      });
+    }
+
+    return NextResponse.json({ post, email_broadcast }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Error creando publicación" },

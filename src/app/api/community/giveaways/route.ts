@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { WILDRIFT_HOST } from "@/lib/domains";
+import { sendCommunityBroadcast } from "@/lib/notifications";
 import {
   createCommunityGiveaway,
   deleteCommunityGiveaway,
   drawCommunityGiveawayWinner,
   getCommunityGiveaways,
+  getRegisteredPlayers,
   getUserById,
   joinCommunityGiveaway,
   updateCommunityGiveaway,
@@ -80,7 +83,28 @@ export async function POST(req: Request) {
       requirements: requirements.slice(0, 300),
     });
 
-    return NextResponse.json({ giveaway }, { status: 201 });
+    let email_broadcast = null;
+    if (body.notify_players) {
+      const players = await getRegisteredPlayers(true);
+      email_broadcast = await sendCommunityBroadcast({
+        subject: `Nuevo Sorteo: ${giveaway.title} · The OG Nexus Vipers`,
+        heading: giveaway.title,
+        badge: "Sorteo Exclusivo",
+        bodyText: giveaway.description,
+        details: [
+          { label: "Premio", value: giveaway.prize },
+          { label: "Cierre", value: giveaway.ends_at },
+          ...(giveaway.requirements
+            ? [{ label: "Requisitos", value: giveaway.requirements }]
+            : []),
+        ],
+        ctaLabel: "Participar en el sorteo",
+        ctaUrl: `https://${WILDRIFT_HOST}/cuenta`,
+        recipients: players.map((p) => ({ email: p.email || "", name: p.name })),
+      });
+    }
+
+    return NextResponse.json({ giveaway, email_broadcast }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Error creando sorteo" },

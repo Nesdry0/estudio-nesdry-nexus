@@ -229,6 +229,7 @@ export default function AdminDashboardClient({
   const [tPrize, setTPrize] = useState("");
   const [tRules, setTRules] = useState("");
   const [tChallonge, setTChallonge] = useState("");
+  const [tNotify, setTNotify] = useState(false);
 
   const [regSearch, setRegSearch] = useState("");
   const [regFilterTournament, setRegFilterTournament] = useState("all");
@@ -257,6 +258,7 @@ export default function AdminDashboardClient({
         : initialSettings.leader_name
   );
   const [postPinned, setPostPinned] = useState(false);
+  const [postNotify, setPostNotify] = useState(false);
   const [postContent, setPostContent] = useState("");
 
   const [editingGiveawayId, setEditingGiveawayId] = useState<string | null>(
@@ -267,6 +269,7 @@ export default function AdminDashboardClient({
   const [gEndsAt, setGEndsAt] = useState("");
   const [gReq, setGReq] = useState("");
   const [gDesc, setGDesc] = useState("");
+  const [gNotify, setGNotify] = useState(false);
   const [busyGiveawayId, setBusyGiveawayId] = useState<string | null>(null);
 
   // Estados Jugadores
@@ -462,7 +465,11 @@ export default function AdminDashboardClient({
     const res = await fetch("/api/tournaments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, status: "open" }),
+      body: JSON.stringify({
+        ...payload,
+        status: "open",
+        notify_players: tNotify,
+      }),
     });
     if (res.ok) {
       const data = await res.json();
@@ -470,8 +477,18 @@ export default function AdminDashboardClient({
       if (!mTournamentId && data.tournament?.id) {
         setMTournamentId(data.tournament.id);
       }
+      const b = data.email_broadcast;
+      setTNotify(false);
       resetTournamentForm();
-      flash("Torneo creado y publicado.");
+      if (b?.warning) {
+        flash(`⚠️ Torneo publicado. ${b.warning}`);
+      } else if (b && b.total === 0) {
+        flash("Torneo publicado (aún no hay jugadores registrados para correo).");
+      } else if (b && b.sent > 0) {
+        flash(`Torneo publicado · Correo enviado a ${b.sent} jugador(es).`);
+      } else {
+        flash("Torneo creado y publicado.");
+      }
     } else {
       await flashError(res, "No se pudo crear el torneo");
     }
@@ -660,13 +677,24 @@ export default function AdminDashboardClient({
         author: postAuthor,
         pinned: postPinned,
         content: postContent,
+        notify_players: postNotify,
       }),
     });
     if (res.ok) {
       const data = await res.json();
       setPosts((prev) => [data.post, ...prev]);
+      const b = data.email_broadcast;
+      setPostNotify(false);
       resetPostForm();
-      flash("Publicación enviada al portal de jugadores.");
+      if (b?.warning) {
+        flash(`⚠️ Aviso publicado. ${b.warning}`);
+      } else if (b && b.total === 0) {
+        flash("Aviso publicado (aún no hay jugadores registrados para correo).");
+      } else if (b && b.sent > 0) {
+        flash(`Aviso publicado · Correo enviado a ${b.sent} jugador(es).`);
+      } else {
+        flash("Publicación enviada al portal de jugadores.");
+      }
     } else {
       await flashError(res, "No se pudo publicar");
     }
@@ -757,13 +785,24 @@ export default function AdminDashboardClient({
         ends_at: gEndsAt,
         requirements: gReq,
         description: gDesc,
+        notify_players: gNotify,
       }),
     });
     if (res.ok) {
       const data = await res.json();
       setGiveaways((prev) => [data.giveaway, ...prev]);
+      const b = data.email_broadcast;
+      setGNotify(false);
       resetGiveawayForm();
-      flash("Sorteo publicado para la comunidad.");
+      if (b?.warning) {
+        flash(`⚠️ Sorteo publicado. ${b.warning}`);
+      } else if (b && b.total === 0) {
+        flash("Sorteo publicado (aún no hay jugadores registrados para correo).");
+      } else if (b && b.sent > 0) {
+        flash(`Sorteo publicado · Correo enviado a ${b.sent} jugador(es).`);
+      } else {
+        flash("Sorteo publicado para la comunidad.");
+      }
     } else {
       await flashError(res, "No se pudo publicar el sorteo");
     }
@@ -2222,6 +2261,16 @@ export default function AdminDashboardClient({
                     className={inputClass}
                   />
                 </div>
+                {!editingTournamentId && (
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                    <input
+                      type="checkbox"
+                      checked={tNotify}
+                      onChange={(e) => setTNotify(e.target.checked)}
+                    />
+                    Avisar por correo a los jugadores registrados ({players.length})
+                  </label>
+                )}
                 <button
                   type="submit"
                   className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-semibold ${primaryBtnClass}`}
@@ -2655,6 +2704,16 @@ export default function AdminDashboardClient({
                     placeholder="Detalles del sorteo..."
                     className={inputClass}
                   />
+                  {!editingGiveawayId && (
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                      <input
+                        type="checkbox"
+                        checked={gNotify}
+                        onChange={(e) => setGNotify(e.target.checked)}
+                      />
+                      Avisar por correo a los jugadores registrados ({players.length})
+                    </label>
+                  )}
                   <button
                     type="submit"
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-500"
@@ -2896,6 +2955,16 @@ export default function AdminDashboardClient({
                     />
                     Fijar arriba en el muro de jugadores
                   </label>
+                  {!editingPostId && (
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                      <input
+                        type="checkbox"
+                        checked={postNotify}
+                        onChange={(e) => setPostNotify(e.target.checked)}
+                      />
+                      Avisar por correo a los jugadores registrados ({players.length})
+                    </label>
+                  )}
                   <button
                     type="submit"
                     className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-semibold ${primaryBtnClass}`}

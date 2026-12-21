@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { WILDRIFT_HOST } from "@/lib/domains";
+import { sendCommunityBroadcast, sendDiscordWebhook } from "@/lib/notifications";
 import {
   createTournament,
   deleteTournament,
+  getRegisteredPlayers,
   getTournaments,
   updateTournament,
 } from "@/lib/store";
@@ -31,7 +34,51 @@ export async function POST(req: Request) {
       challonge_url: String(body.challonge_url || ""),
       status: body.status || "open",
     });
-    return NextResponse.json({ tournament }, { status: 201 });
+
+    let email_broadcast = null;
+    if (body.notify_players) {
+      const players = await getRegisteredPlayers(true);
+      const wrUrl = `https://${WILDRIFT_HOST}/?espacio=torneos`;
+      const feeText =
+        tournament.fee_clp === 0 && tournament.fee_usd === 0
+          ? "Gratis"
+          : `$${tournament.fee_clp.toLocaleString("es-CL")} CLP / $${tournament.fee_usd} USD`;
+
+      const [broadcast] = await Promise.all([
+        sendCommunityBroadcast({
+          subject: `Nuevo Torneo ${tournament.mode}: ${tournament.title} · The OG Nexus Vipers`,
+          heading: tournament.title,
+          badge: `Torneo Oficial · ${tournament.mode}`,
+          bodyText:
+            "Abrimos convocatoria para un nuevo torneo oficial de The OG Nexus Vipers. Revisa las reglas y solicita tu cupo en el Paso 1 antes de que se agoten.",
+          details: [
+            { label: "Modalidad / Formato", value: `${tournament.mode} · ${tournament.format_badge}` },
+            { label: "Fecha (Chile)", value: tournament.event_date },
+            { label: "Cupos", value: String(tournament.max_slots) },
+            { label: "Inscripción", value: feeText },
+            { label: "Premio", value: tournament.prize_pool },
+          ],
+          ctaLabel: "Ver torneo e inscribirme",
+          ctaUrl: wrUrl,
+          recipients: players.map((p) => ({ email: p.email || "", name: p.name })),
+        }),
+        sendDiscordWebhook(
+          `Nuevo Torneo · ${tournament.title}`,
+          `${tournament.mode} · ${tournament.format_badge}`,
+          [
+            { name: "Fecha", value: tournament.event_date, inline: true },
+            { name: "Cupos", value: String(tournament.max_slots), inline: true },
+            { name: "Inscripción", value: feeText, inline: true },
+            { name: "Premio", value: tournament.prize_pool, inline: false },
+            { name: "Web", value: wrUrl, inline: false },
+          ],
+          0x10b981
+        ),
+      ]);
+      email_broadcast = broadcast;
+    }
+
+    return NextResponse.json({ tournament, email_broadcast }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Error creando torneo" },
