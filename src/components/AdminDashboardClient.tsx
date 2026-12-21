@@ -357,7 +357,7 @@ export default function AdminDashboardClient({
 
   function flash(msg: string) {
     setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(""), 5000);
+    setTimeout(() => setStatusMsg(""), msg.startsWith("⚠️") ? 7500 : 5000);
   }
 
   async function flashError(res: Response, fallback: string) {
@@ -589,7 +589,7 @@ export default function AdminDashboardClient({
           flash("Pago autorizado · Datos de transferencia enviados por correo.");
         } else {
           flash(
-            "⚠️ Pago autorizado, pero no se pudo enviar el correo (revisa Resend). Puedes copiar el enlace privado o escribirle por WhatsApp."
+            `⚠️ Pago autorizado, pero no se envió el correo: ${data.email_error || "revisa Resend en Vercel"}`
           );
         }
       } else {
@@ -622,7 +622,7 @@ export default function AdminDashboardClient({
             );
           } else {
             flash(
-              "Cupo aprobado. (No se pudo enviar el correo automático; revisa Resend o avísale por WhatsApp)."
+              `⚠️ Cupo aprobado, pero no se envió el correo: ${data.email_error || "revisa Resend en Vercel"}`
             );
           }
         } else if (status === "rejected") {

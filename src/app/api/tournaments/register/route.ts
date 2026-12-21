@@ -6,6 +6,7 @@ import {
   buildPreRegistrationEmail,
   buildTournamentConfirmedEmail,
   sendConfirmationEmail,
+  sendConfirmationEmailDetailed,
   sendDiscordWebhook,
 } from "@/lib/notifications";
 import {
@@ -229,8 +230,11 @@ export async function PATCH(req: Request) {
           : settings.astropay_info;
 
       let email_sent = false;
-      if (isDeliverableEmail(updated.captain_email)) {
-        email_sent = await sendConfirmationEmail({
+      let email_error: string | undefined;
+      if (!isDeliverableEmail(updated.captain_email)) {
+        email_error = "Esta inscripción no tiene un correo real cargado.";
+      } else {
+        const mail = await sendConfirmationEmailDetailed({
           to: updated.captain_email,
           subject: `Pago autorizado · Datos para completar tu inscripción en ${tourney?.title ?? "The OG Nexus Vipers"}`,
           html: buildPaymentAuthorizedEmail({
@@ -245,12 +249,15 @@ export async function PATCH(req: Request) {
             paymentLink,
           }),
         });
+        email_sent = mail.ok;
+        email_error = mail.error;
       }
 
       // Nunca devolver datos bancarios/AstroPay en la respuesta JSON al navegador
       return NextResponse.json({
         registration: updated,
         email_sent,
+        email_error,
         payment_url: paymentLink,
       });
     }
@@ -274,32 +281,39 @@ export async function PATCH(req: Request) {
     }
 
     let email_sent = false;
-    if (status === "approved" && isDeliverableEmail(updated.captain_email)) {
-      const [settings, tournaments] = await Promise.all([
-        getSettings(),
-        getTournaments(),
-      ]);
-      const tourney = tournaments.find((t) => t.id === updated.tournament_id);
+    let email_error: string | undefined;
+    if (status === "approved") {
+      if (!isDeliverableEmail(updated.captain_email)) {
+        email_error = "Esta inscripción no tiene un correo real cargado.";
+      } else {
+        const [settings, tournaments] = await Promise.all([
+          getSettings(),
+          getTournaments(),
+        ]);
+        const tourney = tournaments.find((t) => t.id === updated.tournament_id);
 
-      email_sent = await sendConfirmationEmail({
-        to: updated.captain_email,
-        subject: `¡Inscripción Oficial Confirmada! · ${tourney?.title ?? "The OG Nexus Vipers"}`,
-        html: buildTournamentConfirmedEmail({
-          tournamentTitle:
-            tourney?.title ?? updated.tournament_title ?? "Torneo Wild Rift",
-          mode: tourney?.mode ?? "1v1",
-          formatBadge: tourney?.format_badge,
-          eventDate: tourney?.event_date,
-          teamName: updated.team_name,
-          players: updated.players,
-          discordUrl: settings.discord_url,
-          whatsappUrl: settings.community_whatsapp_url,
-          challongeUrl: tourney?.challonge_url,
-        }),
-      });
+        const mail = await sendConfirmationEmailDetailed({
+          to: updated.captain_email,
+          subject: `¡Inscripción Oficial Confirmada! · ${tourney?.title ?? "The OG Nexus Vipers"}`,
+          html: buildTournamentConfirmedEmail({
+            tournamentTitle:
+              tourney?.title ?? updated.tournament_title ?? "Torneo Wild Rift",
+            mode: tourney?.mode ?? "1v1",
+            formatBadge: tourney?.format_badge,
+            eventDate: tourney?.event_date,
+            teamName: updated.team_name,
+            players: updated.players,
+            discordUrl: settings.discord_url,
+            whatsappUrl: settings.community_whatsapp_url,
+            challongeUrl: tourney?.challonge_url,
+          }),
+        });
+        email_sent = mail.ok;
+        email_error = mail.error;
+      }
     }
 
-    return NextResponse.json({ registration: updated, email_sent });
+    return NextResponse.json({ registration: updated, email_sent, email_error });
   } catch (err) {
     return NextResponse.json(
       {

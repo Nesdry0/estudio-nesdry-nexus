@@ -51,18 +51,21 @@ export async function sendDiscordWebhook(
   }
 }
 
-export async function sendConfirmationEmail(params: {
+export async function sendConfirmationEmailDetailed(params: {
   to: string;
   subject: string;
   html: string;
-}): Promise<boolean> {
+}): Promise<{ ok: boolean; error?: string }> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from =
     process.env.RESEND_FROM_EMAIL?.trim() ||
     "The OG Nexus Vipers <onboarding@resend.dev>";
 
-  if (!apiKey || !params.to) {
-    return false;
+  if (!apiKey) {
+    return { ok: false, error: "Falta RESEND_API_KEY en Vercel." };
+  }
+  if (!params.to) {
+    return { ok: false, error: "El participante no tiene correo registrado." };
   }
 
   try {
@@ -75,13 +78,28 @@ export async function sendConfirmationEmail(params: {
     });
     if (error) {
       console.warn("[Resend] Error enviando correo:", error);
-      return false;
+      return {
+        ok: false,
+        error: `${error.message || "Error de Resend"} (remitente: ${from})`,
+      };
     }
-    return true;
+    return { ok: true };
   } catch (err) {
     console.warn("[Resend] Error enviando correo:", err);
-    return false;
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Error inesperado en Resend",
+    };
   }
+}
+
+export async function sendConfirmationEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+}): Promise<boolean> {
+  const res = await sendConfirmationEmailDetailed(params);
+  return res.ok;
 }
 
 export function buildPreRegistrationEmail(params: {
