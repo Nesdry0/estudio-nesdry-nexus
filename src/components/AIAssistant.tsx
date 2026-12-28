@@ -1,17 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertCircle,
   Bot,
   Calculator,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Film,
   Gamepad2,
   LifeBuoy,
   MessageCircle,
-  Plus,
   Send,
   Sparkles,
   Trophy,
@@ -25,11 +26,11 @@ interface ChatMessage {
   text: string;
 }
 
-interface DockAction {
+interface CarouselAction {
   id: string;
   label: string;
+  caption: string;
   icon: React.ReactNode;
-  colorClass: string;
   href?: string;
   external?: boolean;
   onClick?: () => void;
@@ -81,7 +82,7 @@ export default function AIAssistant({
         : "servicios";
 
   const [open, setOpen] = useState(false);
-  const [speedDialOpen, setSpeedDialOpen] = useState(false);
+  const [carouselOpen, setCarouselOpen] = useState(false);
   const [supportMode, setSupportMode] = useState(false);
   const [input, setInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
@@ -102,6 +103,30 @@ export default function AIAssistant({
   const [ticketSubject, setTicketSubject] = useState("");
   const [ticketMessage, setTicketMessage] = useState("");
   const [ticketSent, setTicketSent] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!carouselOpen) return;
+    function handleOutsideClick(e: MouseEvent) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
+        setCarouselOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setCarouselOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [carouselOpen]);
 
   const quickChips = isNexus
     ? [
@@ -126,12 +151,12 @@ export default function AIAssistant({
     setTicketSent(false);
     setTicketError("");
     if (prefillSubject) setTicketSubject(prefillSubject);
-    setSpeedDialOpen(false);
+    setCarouselOpen(false);
     setOpen(true);
   }
 
   function handleScrollOrNavigate(targetId: string, fallbackHref: string) {
-    setSpeedDialOpen(false);
+    setCarouselOpen(false);
     if (typeof document !== "undefined") {
       const el = document.getElementById(targetId);
       if (el) {
@@ -140,6 +165,13 @@ export default function AIAssistant({
       }
     }
     router.push(fallbackHref);
+  }
+
+  function scrollCarousel(direction: -1 | 1) {
+    trackRef.current?.scrollBy({
+      left: direction * 210,
+      behavior: "smooth",
+    });
   }
 
   async function sendMessage(textToSend?: string) {
@@ -242,14 +274,27 @@ export default function AIAssistant({
     initialSettings?.community_tiktok_url?.trim() || "";
   const discordUrl = initialSettings?.discord_url?.trim() || "";
 
-  const dockActions: DockAction[] = isNexus
+  const carouselActions: CarouselAction[] = isNexus
     ? [
+        {
+          id: "ia",
+          label: "Asistente IA",
+          caption: "Reglas & dudas",
+          icon: <Bot className="h-5 w-5" />,
+          onClick: () => openDrawer(false),
+        },
+        {
+          id: "soporte",
+          label: "Soporte",
+          caption: "Ticket staff",
+          icon: <LifeBuoy className="h-5 w-5" />,
+          onClick: () => openDrawer(true),
+        },
         {
           id: "torneos",
           label: "Torneos",
-          icon: <Trophy className="h-4 w-4" />,
-          colorClass:
-            "bg-emerald-600 text-white hover:bg-emerald-500 border-emerald-400/40",
+          caption: "Inscribirme",
+          icon: <Trophy className="h-5 w-5" />,
           onClick: () =>
             handleScrollOrNavigate(
               "torneos",
@@ -260,10 +305,9 @@ export default function AIAssistant({
           ? [
               {
                 id: "wa-comu",
-                label: "WhatsApp Comunidad",
-                icon: <MessageCircle className="h-4 w-4" />,
-                colorClass:
-                  "bg-[#25D366] text-slate-950 hover:brightness-105 border-emerald-200/40",
+                label: "WhatsApp",
+                caption: "Comunidad",
+                icon: <MessageCircle className="h-5 w-5" />,
                 href: communityWaUrl,
                 external: true,
               },
@@ -273,10 +317,9 @@ export default function AIAssistant({
           ? [
               {
                 id: "discord",
-                label: "Discord Oficial",
-                icon: <Gamepad2 className="h-4 w-4" />,
-                colorClass:
-                  "bg-indigo-600 text-white hover:bg-indigo-500 border-indigo-400/40",
+                label: "Discord",
+                caption: "Servidor oficial",
+                icon: <Gamepad2 className="h-5 w-5" />,
                 href: discordUrl,
                 external: true,
               },
@@ -286,49 +329,51 @@ export default function AIAssistant({
           ? [
               {
                 id: "tiktok-comu",
-                label: "TikTok @vipersnxs",
-                icon: <Film className="h-4 w-4" />,
-                colorClass:
-                  "bg-slate-900 text-cyan-300 hover:bg-slate-800 border-cyan-400/35",
+                label: "TikTok",
+                caption: "@vipersnxs",
+                icon: <Film className="h-5 w-5" />,
                 href: communityTikTokUrl,
                 external: true,
               },
             ]
           : []),
-        {
-          id: "soporte",
-          label: "Soporte",
-          icon: <LifeBuoy className="h-4 w-4" />,
-          colorClass:
-            "bg-amber-500 text-slate-950 hover:bg-amber-400 border-amber-200/50",
-          onClick: () => openDrawer(true),
-        },
       ]
     : [
         {
+          id: "ia",
+          label: "Asistente IA",
+          caption: "Consultas",
+          icon: <Bot className="h-5 w-5" />,
+          onClick: () => openDrawer(false),
+        },
+        {
+          id: "soporte",
+          label: "Soporte",
+          caption: "Ticket directo",
+          icon: <LifeBuoy className="h-5 w-5" />,
+          onClick: () => openDrawer(true),
+        },
+        {
           id: "cotizar",
           label: "Cotizar",
-          icon: <Calculator className="h-4 w-4" />,
-          colorClass:
-            "bg-[#0D0B21] text-[#DFC793] hover:bg-[#1A163A] border-[#C8A96A]/50",
+          caption: "Presupuesto",
+          icon: <Calculator className="h-5 w-5" />,
           onClick: () => handleScrollOrNavigate("cotizador", "/#cotizador"),
         },
         businessWaUrl
           ? {
               id: "whatsapp",
               label: "WhatsApp",
-              icon: <MessageCircle className="h-4 w-4" />,
-              colorClass:
-                "bg-[#25D366] text-slate-950 hover:brightness-105 border-emerald-200/50",
+              caption: "Directo",
+              icon: <MessageCircle className="h-5 w-5" />,
               href: businessWaUrl,
               external: true,
             }
           : {
               id: "whatsapp",
-              label: "WhatsApp / Contacto",
-              icon: <MessageCircle className="h-4 w-4" />,
-              colorClass:
-                "bg-[#25D366] text-slate-950 hover:brightness-105 border-emerald-200/50",
+              label: "WhatsApp",
+              caption: "Contacto",
+              icon: <MessageCircle className="h-5 w-5" />,
               onClick: () => openDrawer(true, "Consulta rápida por proyecto"),
             },
         ...(igUrl
@@ -336,9 +381,8 @@ export default function AIAssistant({
               {
                 id: "instagram",
                 label: "Instagram",
-                icon: <InstagramIcon className="h-4 w-4" />,
-                colorClass:
-                  "bg-gradient-to-tr from-amber-500 via-pink-600 to-violet-600 text-white hover:brightness-110 border-white/25",
+                caption: "Estudio",
+                icon: <InstagramIcon className="h-5 w-5" />,
                 href: igUrl,
                 external: true,
               },
@@ -349,43 +393,62 @@ export default function AIAssistant({
               {
                 id: "tiktok",
                 label: "TikTok",
-                icon: <Film className="h-4 w-4" />,
-                colorClass:
-                  "bg-slate-900 text-white hover:bg-slate-800 border-white/20",
+                caption: "Contenido",
+                icon: <Film className="h-5 w-5" />,
                 href: personalTikTokUrl,
                 external: true,
               },
             ]
           : []),
-        {
-          id: "soporte",
-          label: "Soporte",
-          icon: <LifeBuoy className="h-4 w-4" />,
-          colorClass:
-            "bg-amber-500 text-slate-950 hover:bg-amber-400 border-amber-200/50",
-          onClick: () => openDrawer(true),
-        },
       ];
 
-  function renderDockButton(action: DockAction, mobile = false) {
-    const circleClass = `flex h-10 w-10 items-center justify-center rounded-full border shadow-lg transition-transform duration-150 hover:scale-105 active:scale-95 ${action.colorClass}`;
-    const labelClass =
-      "pointer-events-none whitespace-nowrap rounded-full border border-black/10 bg-[#0D0B21]/92 px-3 py-1 text-xs font-semibold text-[#FAF8F3] shadow-lg backdrop-blur-sm transition-all duration-150 dark:border-white/15";
+  // Paletas 100% alineadas con la temática activa de cada espacio
+  const trayClass = isNexus
+    ? "border-emerald-500/35 bg-[#09101A]/95 text-slate-100 shadow-2xl shadow-emerald-950/40"
+    : isCoaching
+      ? "border-[#8C6239]/30 bg-[#FBF7F0]/95 text-[#2C241B] shadow-2xl shadow-[#5F6F52]/20 dark:border-[#C8AD8D]/30 dark:bg-[#1C1712]/95 dark:text-[#F4EDE2]"
+      : "border-[#C8A96A]/45 bg-[#FAF8F3]/96 text-[#141224] shadow-2xl shadow-[#0D0B21]/20 dark:border-[#C8A96A]/35 dark:bg-[#0D0B21]/95 dark:text-[#FAF8F3]";
 
-    const content = (
-      <span className="flex items-center gap-2">
+  const tileClass = isNexus
+    ? "border-emerald-500/25 bg-[#0F1A28] text-slate-100 hover:border-emerald-400/70 hover:bg-[#142336]"
+    : isCoaching
+      ? "border-[#8C6239]/20 bg-white/85 text-[#2C241B] hover:border-[#5F6F52]/60 hover:bg-[#F3ECE0] dark:border-[#C8AD8D]/20 dark:bg-[#262019] dark:text-[#F4EDE2] dark:hover:border-[#6E8260]"
+      : "border-[#43389C]/18 bg-white text-[#141224] hover:border-[#C8A96A] hover:bg-[#F4F0E6] dark:border-indigo-400/20 dark:bg-[#16132E] dark:text-[#FAF8F3] dark:hover:border-[#C8A96A]";
+
+  const tileIconWrapClass = isNexus
+    ? "bg-gradient-to-br from-emerald-500/25 to-indigo-500/25 text-emerald-300 border border-emerald-400/30"
+    : isCoaching
+      ? "bg-[#5F6F52]/15 text-[#5F6F52] border border-[#5F6F52]/25 dark:bg-[#6E8260]/25 dark:text-[#D9C7AF]"
+      : "bg-[#0D0B21] text-[#DFC793] border border-[#C8A96A]/45 dark:bg-[#43389C]/35 dark:text-[#DFC793]";
+
+  const arrowBtnClass = isNexus
+    ? "border-emerald-500/30 bg-white/5 text-emerald-300 hover:bg-emerald-500/20"
+    : isCoaching
+      ? "border-[#8C6239]/25 bg-black/5 text-[#5F6F52] hover:bg-[#5F6F52]/15 dark:border-white/15 dark:text-[#D9C7AF]"
+      : "border-[#43389C]/20 bg-[#43389C]/5 text-[#43389C] hover:bg-[#43389C]/15 dark:border-[#C8A96A]/35 dark:bg-white/5 dark:text-[#DFC793]";
+
+  const fabClass = isNexus
+    ? "bg-gradient-to-r from-emerald-500 to-indigo-600 text-white border border-emerald-300/35 shadow-emerald-950/40"
+    : isCoaching
+      ? "bg-[#5F6F52] text-[#FBF7F0] border border-[#C8AD8D]/50 hover:bg-[#4F5D44] dark:bg-[#6E8260]"
+      : "bg-[#0D0B21] text-[#FAF8F3] border border-[#C8A96A]/65 hover:bg-[#191536] dark:bg-[#43389C] dark:border-[#C8A96A]/70";
+
+  function renderCarouselTile(action: CarouselAction) {
+    const inner = (
+      <>
         <span
-          className={`${labelClass} ${
-            mobile
-              ? "opacity-100"
-              : "translate-x-1 opacity-0 group-hover:translate-x-0 group-hover:opacity-100"
-          }`}
+          className={`flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-150 group-hover:scale-105 ${tileIconWrapClass}`}
         >
-          {action.label}
+          {action.icon}
         </span>
-        <span className={circleClass}>{action.icon}</span>
-      </span>
+        <span className="text-xs font-bold leading-tight">{action.label}</span>
+        <span className="text-[10px] opacity-65 leading-tight">
+          {action.caption}
+        </span>
+      </>
     );
+
+    const commonClass = `group snap-start shrink-0 w-[104px] rounded-xl border p-2.5 flex flex-col items-center gap-1.5 text-center transition-all duration-150 hover:-translate-y-0.5 active:scale-95 ${tileClass}`;
 
     if (action.href) {
       return (
@@ -394,11 +457,10 @@ export default function AIAssistant({
           href={action.href}
           target={action.external ? "_blank" : undefined}
           rel={action.external ? "noopener noreferrer" : undefined}
-          aria-label={action.label}
-          onClick={() => setSpeedDialOpen(false)}
-          className="group flex items-center justify-end"
+          onClick={() => setCarouselOpen(false)}
+          className={commonClass}
         >
-          {content}
+          {inner}
         </a>
       );
     }
@@ -408,72 +470,115 @@ export default function AIAssistant({
         key={action.id}
         type="button"
         onClick={action.onClick}
-        aria-label={action.label}
-        className="group flex items-center justify-end"
+        className={commonClass}
       >
-        {content}
+        {inner}
       </button>
     );
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 sm:bottom-5 sm:right-5">
+    <div
+      ref={containerRef}
+      className="fixed bottom-4 right-4 z-50 sm:bottom-5 sm:right-5"
+    >
       {!open ? (
         <div className="flex flex-col items-end gap-2.5">
-          {/* Desktop Floating Dock */}
-          <div className="hidden sm:flex flex-col items-end gap-2">
-            {dockActions.map((action) => renderDockButton(action, false))}
-          </div>
+          {/* Carrusel temático desplegable desde el botón único */}
+          {carouselOpen && (
+            <div
+              role="region"
+              aria-label="Accesos rápidos"
+              className={`w-[344px] max-w-[calc(100vw-2rem)] sm:w-[396px] rounded-2xl border p-3 backdrop-blur-md transition-all ${trayClass}`}
+            >
+              <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles
+                    className={`h-3.5 w-3.5 ${
+                      isNexus
+                        ? "text-emerald-400"
+                        : isCoaching
+                          ? "text-[#8C6239] dark:text-[#C8AD8D]"
+                          : "text-[#43389C] dark:text-[#DFC793]"
+                    }`}
+                  />
+                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-85">
+                    {isNexus
+                      ? "Nexus Vipers · Accesos"
+                      : isCoaching
+                        ? "Coaching · Accesos"
+                        : "Estudio Nesdry · Accesos"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => scrollCarousel(-1)}
+                    aria-label="Deslizar carrusel a la izquierda"
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${arrowBtnClass}`}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollCarousel(1)}
+                    aria-label="Deslizar carrusel a la derecha"
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${arrowBtnClass}`}
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
 
-          {/* Mobile Expandable Speed Dial */}
-          {speedDialOpen && (
-            <div className="flex sm:hidden flex-col items-end gap-2 pb-1">
-              {dockActions.map((action) => renderDockButton(action, true))}
+              <div
+                ref={trackRef}
+                className="flex gap-2.5 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {carouselActions.map(renderCarouselTile)}
+              </div>
+
+              <p className="mt-1.5 text-center text-[10px] opacity-55">
+                Desliza o usa las flechas &middot; {carouselActions.length}{" "}
+                opciones
+              </p>
             </div>
           )}
 
-          {/* Primary Bottom Row */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSpeedDialOpen((v) => !v)}
-              aria-label={
-                speedDialOpen
-                  ? "Cerrar accesos rápidos"
-                  : "Abrir accesos rápidos"
-              }
-              className={`flex sm:hidden h-11 w-11 items-center justify-center rounded-full border shadow-xl transition active:scale-95 ${
-                speedDialOpen
-                  ? "bg-slate-900 text-white border-white/20"
-                  : isNexus
-                    ? "bg-[#0D131D] text-emerald-300 border-emerald-500/40"
-                    : "bg-[#FAF8F3] text-[#43389C] border-[#43389C]/30 dark:bg-[#110F24] dark:text-[#DFC793] dark:border-[#C8A96A]/40"
-              }`}
-            >
-              {speedDialOpen ? (
-                <X className="h-5 w-5" />
-              ) : (
-                <Plus className="h-5 w-5" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openDrawer(false)}
-              className={`group flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold shadow-xl transition-all hover:scale-105 active:scale-95 ${
-                isNexus
-                  ? "bg-gradient-to-r from-emerald-500 to-indigo-600 text-white"
+          {/* Botón único unificado */}
+          <button
+            type="button"
+            onClick={() => setCarouselOpen((v) => !v)}
+            aria-expanded={carouselOpen}
+            aria-label={
+              carouselOpen
+                ? "Cerrar menú de accesos"
+                : "Abrir IA, soporte, cotizar y WhatsApp"
+            }
+            className={`group flex items-center gap-2.5 rounded-full px-4 py-3 text-sm font-semibold shadow-xl transition-all duration-150 hover:scale-[1.03] active:scale-95 ${fabClass}`}
+          >
+            {carouselOpen ? (
+              <X className="h-4 w-4" />
+            ) : (
+              <Sparkles
+                className={`h-4 w-4 ${
+                  isNexus
+                    ? "text-white"
+                    : isCoaching
+                      ? "text-[#FBF7F0]"
+                      : "text-[#DFC793]"
+                }`}
+              />
+            )}
+            <span>
+              {carouselOpen
+                ? "Cerrar"
+                : isNexus
+                  ? "Ayuda & Nexus"
                   : isCoaching
-                    ? "bg-[#5F6F52] text-[#FBF7F0] dark:bg-[#6E8260]"
-                    : "bg-[#43389C] text-[#FAF8F3] dark:bg-indigo-500 dark:text-white"
-              }`}
-            >
-              <Bot className="h-5 w-5" />
-              <span className="hidden xs:inline">Asistente IA</span>
-              <span className="inline xs:hidden">IA</span>
-              <span className="hidden md:inline">&amp; Soporte</span>
-            </button>
-          </div>
+                    ? "Ayuda & Paz"
+                    : "Ayuda & Accesos"}
+            </span>
+          </button>
         </div>
       ) : (
         <div
@@ -482,7 +587,7 @@ export default function AIAssistant({
               ? "border-emerald-500/30 bg-[#0B111A] text-slate-100"
               : isCoaching
                 ? "border-[#8C6239]/30 bg-[#FBF7F0] text-[#2C241B] dark:border-[#C8AD8D]/25 dark:bg-[#1C1712] dark:text-[#F4EDE2]"
-                : "border-[#43389C]/25 bg-[#FBF9F4] text-[#141224] dark:border-indigo-500/30 dark:bg-[#110F24] dark:text-[#EEF0FF]"
+                : "border-[#C8A96A]/40 bg-[#FBF9F4] text-[#141224] dark:border-[#C8A96A]/35 dark:bg-[#0D0B21] dark:text-[#EEF0FF]"
           }`}
         >
           {/* Header */}
@@ -492,12 +597,16 @@ export default function AIAssistant({
                 ? "bg-gradient-to-r from-emerald-900/80 to-indigo-950 border-b border-emerald-500/20 text-white"
                 : isCoaching
                   ? "bg-gradient-to-r from-[#5F6F52] to-[#8C6239] text-[#FBF7F0]"
-                  : "bg-[#43389C] text-[#FAF8F3] dark:bg-[#1B173D] dark:border-b dark:border-indigo-500/25"
+                  : "bg-[#0D0B21] text-[#FAF8F3] border-b border-[#C8A96A]/35 dark:bg-[#171432]"
             }`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 shrink-0" />
+                <Sparkles
+                  className={`h-4 w-4 shrink-0 ${
+                    isNexus || isCoaching ? "" : "text-[#DFC793]"
+                  }`}
+                />
                 <div>
                   <p className="text-sm font-bold leading-tight">
                     {isNexus
@@ -522,7 +631,7 @@ export default function AIAssistant({
             </div>
 
             {/* 2-Tab Switcher */}
-            <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-xl bg-black/20 p-1 text-xs font-semibold">
+            <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-xl bg-black/25 p-1 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => {
@@ -659,7 +768,9 @@ export default function AIAssistant({
                     className={`w-full rounded-xl py-2.5 text-sm font-semibold text-white transition disabled:opacity-60 ${
                       isNexus
                         ? "bg-emerald-600 hover:bg-emerald-500"
-                        : "bg-[#43389C] hover:bg-[#352C7D] dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                        : isCoaching
+                          ? "bg-[#5F6F52] hover:bg-[#4F5D44]"
+                          : "bg-[#43389C] hover:bg-[#352C7D] dark:bg-indigo-500 dark:hover:bg-indigo-400"
                     }`}
                   >
                     {ticketLoading
@@ -684,10 +795,14 @@ export default function AIAssistant({
                         m.role === "user"
                           ? isNexus
                             ? "bg-indigo-600 text-white"
-                            : "bg-[#43389C] text-[#FAF8F3] dark:bg-indigo-500 dark:text-white"
+                            : isCoaching
+                              ? "bg-[#5F6F52] text-[#FBF7F0]"
+                              : "bg-[#43389C] text-[#FAF8F3] dark:bg-indigo-500 dark:text-white"
                           : isNexus
                             ? "bg-white/10 text-slate-100"
-                            : "bg-[#EFEDFB] text-[#1C1B29] dark:bg-[#1B1838] dark:text-[#F3EFE6]"
+                            : isCoaching
+                              ? "bg-[#EFE7DA] text-[#2C241B] dark:bg-[#262019] dark:text-[#F4EDE2]"
+                              : "bg-[#EFEDFB] text-[#1C1B29] dark:bg-[#1B1838] dark:text-[#F3EFE6]"
                       }`}
                     >
                       {m.text}
@@ -699,7 +814,7 @@ export default function AIAssistant({
                 )}
               </div>
 
-              <div className="flex gap-1.5 overflow-x-auto px-3 pb-2">
+              <div className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {quickChips.map((chip) => (
                   <button
                     key={chip}
@@ -708,7 +823,9 @@ export default function AIAssistant({
                     className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                       isNexus
                         ? "border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/15"
-                        : "border-[#43389C]/25 text-[#43389C] hover:bg-[#43389C]/10 dark:border-indigo-400/35 dark:text-indigo-300"
+                        : isCoaching
+                          ? "border-[#8C6239]/30 text-[#5F6F52] hover:bg-[#5F6F52]/10 dark:border-[#C8AD8D]/30 dark:text-[#D9C7AF]"
+                          : "border-[#43389C]/25 text-[#43389C] hover:bg-[#43389C]/10 dark:border-[#C8A96A]/40 dark:text-[#DFC793]"
                     }`}
                   >
                     {chip}
