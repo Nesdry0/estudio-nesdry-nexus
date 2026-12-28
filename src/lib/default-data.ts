@@ -150,6 +150,7 @@ export const DEFAULT_DATABASE: StoreDatabase = {
     community_name: "The OG Nexus Vipers",
     community_tiktok_url: "https://www.tiktok.com/@vipersnxs",
     community_whatsapp_url: "https://chat.whatsapp.com/F5ZFdIQ0Z96IHPCWiJm9mW",
+    business_whatsapp_url: "",
     discord_url: "https://discord.gg/ZaXkS3835",
     github_url: "https://github.com/Nesdry0",
     linkedin_url:

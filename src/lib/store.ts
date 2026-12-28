@@ -111,20 +111,35 @@ async function writeLocalDb(db: StoreDatabase): Promise<void> {
 }
 
 export async function getSettings(): Promise<SiteSettings> {
+  const envBusinessWa = process.env.NEXT_PUBLIC_BUSINESS_WHATSAPP_URL?.trim() || "";
   const sb = getSupabaseAdmin();
   if (sb) {
     const { data, error } = await sb
       .from("site_settings")
       .select("*")
-      .eq("id", "main")
-      .maybeSingle();
-    if (!error && data) {
-      return { ...DEFAULT_DATABASE.settings, ...(data as SiteSettings) };
+      .in("id", ["main", "studio_whatsapp"]);
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const rows = data as SiteSettings[];
+      const mainRow = rows.find((r) => r.id === "main");
+      const waRow = rows.find((r) => r.id === "studio_whatsapp");
+      const businessWa = waRow?.community_whatsapp_url?.trim() || envBusinessWa;
+      return {
+        ...DEFAULT_DATABASE.settings,
+        ...(mainRow ?? {}),
+        id: "main",
+        business_whatsapp_url: businessWa,
+      };
     }
-    return structuredClone(DEFAULT_DATABASE.settings);
+    return {
+      ...structuredClone(DEFAULT_DATABASE.settings),
+      business_whatsapp_url: envBusinessWa,
+    };
   }
   const db = await readLocalDb();
-  return db.settings;
+  return {
+    ...db.settings,
+    business_whatsapp_url: db.settings.business_whatsapp_url ?? envBusinessWa,
+  };
 }
 
 /** Versión pública: oculta por completo los datos privados de transferencia / AstroPay */
@@ -141,16 +156,42 @@ export async function updateSettings(
   patch: Partial<SiteSettings>
 ): Promise<SiteSettings> {
   const current = await getSettings();
-  const next: SiteSettings = { ...current, ...patch, id: "main" };
+  const nextBusinessWa =
+    patch.business_whatsapp_url !== undefined
+      ? String(patch.business_whatsapp_url).trim()
+      : current.business_whatsapp_url || "";
+  const next: SiteSettings = {
+    ...current,
+    ...patch,
+    id: "main",
+    business_whatsapp_url: nextBusinessWa,
+  };
   const sb = getSupabaseAdmin();
   if (sb) {
+    // Nunca enviar business_whatsapp_url como columna de site_settings (cero migraciones SQL)
+    const { business_whatsapp_url: _omitWa, ...mainPayload } = next;
+    void _omitWa;
     const { data, error } = await sb
       .from("site_settings")
-      .upsert(next, { onConflict: "id" })
+      .upsert(mainPayload, { onConflict: "id" })
       .select("*")
       .single();
     if (error) throw new Error(error.message);
-    return data as SiteSettings;
+
+    if (patch.business_whatsapp_url !== undefined) {
+      await sb.from("site_settings").upsert(
+        {
+          id: "studio_whatsapp",
+          community_whatsapp_url: nextBusinessWa,
+        },
+        { onConflict: "id" }
+      );
+    }
+
+    return {
+      ...(data as SiteSettings),
+      business_whatsapp_url: nextBusinessWa,
+    };
   }
   const db = await readLocalDb();
   db.settings = next;

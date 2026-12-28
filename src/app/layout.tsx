@@ -73,7 +73,7 @@ export default async function RootLayout({
           <Navbar initialSettings={settings} initialHost={siteHost} />
           <main className="flex-1">{children}</main>
           <Footer initialSettings={settings} initialHost={siteHost} />
-          <AIAssistant initialHost={siteHost} />
+          <AIAssistant initialHost={siteHost} initialSettings={settings} />
         </ThemeProvider>
       </body>
     </html>

@@ -18,6 +18,7 @@ export interface SiteSettings {
   community_name: string;
   community_tiktok_url: string;
   community_whatsapp_url: string;
+  business_whatsapp_url?: string;
   discord_url: string;
   github_url: string;
   linkedin_url: string;

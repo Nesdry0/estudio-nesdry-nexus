@@ -4312,6 +4312,26 @@ export default function AdminDashboardClient({
                           className={inputClass}
                         />
                       </div>
+                      <div className="sm:col-span-2">
+                        <label className="text-xs font-bold opacity-80">
+                          WhatsApp Business Estudio (enlace corto, sin número)
+                        </label>
+                        <input
+                          value={settings.business_whatsapp_url || ""}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              business_whatsapp_url: e.target.value,
+                            })
+                          }
+                          placeholder="https://wa.me/message/..."
+                          className={inputClass}
+                        />
+                        <p className="mt-1 text-[11px] opacity-65">
+                          Si lo dejas vacío, el botón flotante de WhatsApp del
+                          estudio abrirá Soporte Directo sin exponer tu número.
+                        </p>
+                      </div>
                     </>
                   )}
                   <div>
