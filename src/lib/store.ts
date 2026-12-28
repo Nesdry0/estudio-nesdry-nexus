@@ -110,6 +110,14 @@ async function writeLocalDb(db: StoreDatabase): Promise<void> {
   await fs.writeFile(LOCAL_DB_PATH, JSON.stringify(db, null, 2), "utf-8");
 }
 
+function sanitizeBrandInstagramUrl(raw?: string | null): string {
+  const clean = String(raw || "").trim();
+  if (!clean || clean.toLowerCase().includes("_ndsloo_")) {
+    return "";
+  }
+  return clean;
+}
+
 export async function getSettings(): Promise<SiteSettings> {
   const envBusinessWa = process.env.NEXT_PUBLIC_BUSINESS_WHATSAPP_URL?.trim() || "";
   const sb = getSupabaseAdmin();
@@ -127,6 +135,7 @@ export async function getSettings(): Promise<SiteSettings> {
         ...DEFAULT_DATABASE.settings,
         ...(mainRow ?? {}),
         id: "main",
+        instagram_url: sanitizeBrandInstagramUrl(mainRow?.instagram_url),
         business_whatsapp_url: businessWa,
       };
     }
@@ -138,6 +147,7 @@ export async function getSettings(): Promise<SiteSettings> {
   const db = await readLocalDb();
   return {
     ...db.settings,
+    instagram_url: sanitizeBrandInstagramUrl(db.settings.instagram_url),
     business_whatsapp_url: db.settings.business_whatsapp_url ?? envBusinessWa,
   };
 }

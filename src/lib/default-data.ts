@@ -145,7 +145,7 @@ export const DEFAULT_DATABASE: StoreDatabase = {
     tagline:
       "Analista Programadora (en Práctica Profesional) · Próximamente Ingeniera en Informática · Técnica en Contabilidad",
     coaching_enabled: false,
-    instagram_url: "https://www.instagram.com/_ndsloo_/",
+    instagram_url: "",
     personal_tiktok_url: "",
     community_name: "The OG Nexus Vipers",
     community_tiktok_url: "https://www.tiktok.com/@vipersnxs",

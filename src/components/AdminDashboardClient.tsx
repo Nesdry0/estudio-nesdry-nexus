@@ -4283,7 +4283,7 @@ export default function AdminDashboardClient({
                     <>
                       <div>
                         <label className="text-xs font-bold opacity-80">
-                          Instagram Personal
+                          Instagram de Marca / Estudio (opcional)
                         </label>
                         <input
                           value={settings.instagram_url}
@@ -4293,6 +4293,7 @@ export default function AdminDashboardClient({
                               instagram_url: e.target.value,
                             })
                           }
+                          placeholder="https://www.instagram.com/tu_marca/"
                           className={inputClass}
                         />
                       </div>

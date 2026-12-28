@@ -33,7 +33,7 @@ insert into public.site_settings (
   'Nesdry Osorio',
   'Analista Programadora (en Práctica Profesional) · Próximamente Ingeniera en Informática · Técnica en Contabilidad',
   false,
-  'https://www.instagram.com/_ndsloo_/',
+  '',
   '',
   'The OG Nexus Vipers',
   'https://www.tiktok.com/@vipersnxs',

@@ -132,7 +132,7 @@ export default function Footer({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#43389C]/25 bg-white/80 px-4 py-2 text-sm font-medium text-[#43389C] hover:bg-[#43389C] hover:text-white transition dark:border-indigo-400/30 dark:bg-[#141229] dark:text-indigo-300 dark:hover:bg-indigo-500 dark:hover:text-white"
               >
-                Instagram @_ndsloo_
+                Instagram
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
